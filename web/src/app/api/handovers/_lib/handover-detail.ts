@@ -45,13 +45,17 @@ function nextState(row: Handover, actor: HandoverActor, input: HandoverActionInp
     case "start": return { ...updated, status: "in_progress", started_at: at };
     case "cancel": return { ...updated, status: "cancelled", cancelled_at: at, cancelled_by: actor.id, cancellation_reason: input.reason };
     case "reassign":
-      if (input.assignee_id === row.assignee_id) throw new HandoverError("VALIDATION_ERROR", "다른 담당자를 선택해 주세요.");
+      if (input.assignee_id === row.assignee_id) {
+        const message = "다른 담당자를 선택해 주세요.";
+        throw new HandoverError("VALIDATION_ERROR", message, { assignee_id: message });
+      }
       if (!access.validAssignee) throw new HandoverError("NOT_FOUND", "선택 가능한 담당자를 찾을 수 없습니다.");
       return { ...updated, status: "sent", assignee_id: input.assignee_id, acknowledged_at: null, started_at: null,
         follow_up_items: row.follow_up_items.map(item => ({ ...item, checked: false })) };
     case "complete":
       if (row.follow_up_items.length !== input.checked_item_ids.length || row.follow_up_items.some(item => !input.checked_item_ids.includes(item.id))) {
-        throw new HandoverError("VALIDATION_ERROR", "모든 확인 항목을 체크해 주세요.");
+        const message = "모든 확인 항목을 체크해 주세요.";
+        throw new HandoverError("VALIDATION_ERROR", message, { checked_item_ids: message });
       }
       if (input.follow_up_observation_ids.length && !access.validFollowUps) throw new HandoverError("NOT_FOUND", "연결할 수 있는 관찰 기록을 찾을 수 없습니다.");
       return { ...updated, status: "completed", completed_at: at, completed_by: actor.id, completion_note: input.completion_note,

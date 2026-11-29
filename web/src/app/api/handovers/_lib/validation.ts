@@ -126,12 +126,12 @@ export function parseHandoverAction(value: unknown): HandoverActionInput {
     case "start":
       return { ...base, action };
     case "cancel":
-      return { ...base, action, reason: text(input.reason, "reason", 500) };
+      return { ...base, action, reason: text(input.reason, "reason", 500).trim() };
     case "reassign":
-      return { ...base, action, assignee_id: uuid(input.assignee_id, "assignee_id"), reason: text(input.reason, "reason", 500) };
+      return { ...base, action, assignee_id: uuid(input.assignee_id, "assignee_id"), reason: text(input.reason, "reason", 500).trim() };
     case "complete":
       return { ...base, action, checked_item_ids: uuidList(input.checked_item_ids, "checked_item_ids", 1, 10),
-        completion_note: text(input.completion_note, "completion_note", 2000),
+        completion_note: text(input.completion_note, "completion_note", 2000).trim(),
         follow_up_observation_ids: uuidList(input.follow_up_observation_ids === undefined ? [] : input.follow_up_observation_ids,
           "follow_up_observation_ids", 0, 20) };
     default:
