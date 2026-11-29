@@ -84,6 +84,8 @@ export default function VoiceDraftPanel({
   onReviewChange,
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [iosDevice, setIosDevice] = useState(false);
+  const [hasStartedRecognition, setHasStartedRecognition] = useState(false);
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [transcript, setTranscript] = useState("");
   const [draft, setDraft] = useState("");
@@ -95,6 +97,7 @@ export default function VoiceDraftPanel({
   const transcriptRef = useRef("");
   const draftRef = useRef("");
   const noResultTimer = useRef<number | null>(null);
+  const transcriptInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   const stale = Boolean(draft) && draftVersion !== inputVersion;
   const approvalIsCurrent = approved && !stale;
@@ -103,8 +106,10 @@ export default function VoiceDraftPanel({
 
   useEffect(() => {
     const supportCheck = window.setTimeout(() => setSupported(Boolean(getSpeechRecognitionConstructor())), 0);
+    const deviceCheck = window.setTimeout(() => setIosDevice(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)), 0);
     return () => {
       window.clearTimeout(supportCheck);
+      window.clearTimeout(deviceCheck);
       if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
@@ -209,6 +214,7 @@ export default function VoiceDraftPanel({
         publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
       }, 20000);
       recognition.start();
+      setHasStartedRecognition(true);
     } catch {
       if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
       noResultTimer.current = null;
@@ -225,6 +231,11 @@ export default function VoiceDraftPanel({
     setRecordingPhase("stopping");
     publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
     recognition.stop();
+  }
+
+  function openKeyboardDictation() {
+    transcriptInputRef.current?.focus();
+    setError("아이폰 키보드의 마이크 버튼을 눌러 말씀해주세요. Safari에서 두 번째 웹 음성 인식이 멈추는 문제를 피할 수 있습니다.");
   }
 
   function createDraft() {
@@ -271,16 +282,18 @@ export default function VoiceDraftPanel({
     </div>
 
     <div className="mt-5 flex flex-wrap gap-2">
-      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || recordingPhase === "stopping"} className={listening ? "button-primary" : "button-outline"}>
-        {listening ? "■ 녹음 중지" : recordingPhase === "stopping" ? "녹음 종료 중…" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
+      <button type="button" onClick={listening ? stopRecording : iosDevice && hasStartedRecognition ? openKeyboardDictation : () => startRecording()} disabled={disabled || recordingPhase === "stopping"} className={listening ? "button-primary" : "button-outline"}>
+        {listening ? "■ 녹음 중지" : recordingPhase === "stopping" ? "녹음 종료 중…" : iosDevice && hasStartedRecognition ? "🎙 키보드 음성 입력" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
       </button>
-      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled} className="button-outline">다시 녹음</button>}
+      {transcript && !recordingBusy && !iosDevice && <button type="button" onClick={() => startRecording(true)} disabled={disabled} className="button-outline">다시 녹음</button>}
       {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled} className="button-outline">음성·초안 초기화</button>}
     </div>
     {supported === false && <p className="mt-3 text-xs leading-5 text-amber-800">현재 브라우저에서는 음성 변환을 지원하지 않습니다. 직접 입력은 계속 사용할 수 있습니다.</p>}
+    {iosDevice && hasStartedRecognition && <p className="mt-3 text-xs leading-5 text-slate-600">아이폰 Safari에서는 연속 녹음이 멈출 수 있어, 두 번째부터는 키보드 마이크로 음성을 입력합니다. 버튼을 누른 뒤 키보드의 마이크를 눌러주세요.</p>}
 
     <label className="mt-5 block text-sm font-bold text-slate-800" htmlFor="voice-transcript">음성 변환 결과
       <textarea
+        ref={transcriptInputRef}
         id="voice-transcript"
         value={transcript}
         disabled={disabled || recordingBusy}
