@@ -94,6 +94,7 @@ export default function VoiceDraftPanel({
   const transcriptBeforeRecording = useRef("");
   const transcriptRef = useRef("");
   const draftRef = useRef("");
+  const noResultTimer = useRef<number | null>(null);
 
   const stale = Boolean(draft) && draftVersion !== inputVersion;
   const approvalIsCurrent = approved && !stale;
@@ -104,6 +105,7 @@ export default function VoiceDraftPanel({
     const supportCheck = window.setTimeout(() => setSupported(Boolean(getSpeechRecognitionConstructor())), 0);
     return () => {
       window.clearTimeout(supportCheck);
+      if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
       recognition?.abort();
@@ -142,6 +144,7 @@ export default function VoiceDraftPanel({
     recognitionRef.current = null;
     previousRecognition?.abort();
     const recognition = new Recognition();
+    let receivedResult = false;
     recognition.lang = "ko-KR";
     recognition.continuous = true;
     recognition.interimResults = true;
@@ -157,6 +160,9 @@ export default function VoiceDraftPanel({
 
     recognition.onresult = (event) => {
       if (!isCurrentRecognition(recognitionRef.current, recognition)) return;
+      receivedResult = true;
+      if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+      noResultTimer.current = null;
       const spoken = Array.from({ length: event.results.length }, (_, index) => event.results[index]?.[0]?.transcript ?? "")
         .join(" ")
         .replace(/\s+/g, " ")
@@ -171,14 +177,19 @@ export default function VoiceDraftPanel({
     };
     recognition.onerror = (event) => {
       if (!isCurrentRecognition(recognitionRef.current, recognition)) return;
+      if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+      noResultTimer.current = null;
       setError(speechErrorMessage(event.error));
       setRecordingPhase("stopping");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
     };
     recognition.onend = () => {
       if (!isCurrentRecognition(recognitionRef.current, recognition)) return;
+      if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+      noResultTimer.current = null;
       recognitionRef.current = null;
       setRecordingPhase("idle");
+      if (!receivedResult) setError((previous) => previous || "이번 녹음에서 인식된 음성이 없습니다. 다시 시도하거나 아래 칸에 직접 입력해주세요.");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
     };
 
@@ -188,8 +199,19 @@ export default function VoiceDraftPanel({
       setError("");
       setApproved(false);
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
+      noResultTimer.current = window.setTimeout(() => {
+        if (!isCurrentRecognition(recognitionRef.current, recognition) || receivedResult) return;
+        recognitionRef.current = null;
+        recognition.abort();
+        noResultTimer.current = null;
+        setRecordingPhase("idle");
+        setError("음성 인식 결과가 도착하지 않았습니다. Safari를 다시 열어 시도하거나 아래 칸에 직접 입력해주세요.");
+        publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
+      }, 20000);
       recognition.start();
     } catch {
+      if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+      noResultTimer.current = null;
       if (isCurrentRecognition(recognitionRef.current, recognition)) recognitionRef.current = null;
       setRecordingPhase("idle");
       setError("녹음을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.");
@@ -223,6 +245,8 @@ export default function VoiceDraftPanel({
   }
 
   function resetVoiceDraft() {
+    if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+    noResultTimer.current = null;
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     recognition?.abort();
