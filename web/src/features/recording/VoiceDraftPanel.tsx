@@ -9,7 +9,7 @@ type ReviewState = {
   busy: boolean;
 };
 
-type RecordingPhase = "idle" | "listening" | "stopping";
+type RecordingPhase = "idle" | "preparing" | "listening" | "stopping";
 
 type SpeechRecognitionAlternativeLike = {
   transcript: string;
@@ -85,7 +85,6 @@ export default function VoiceDraftPanel({
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [iosDevice, setIosDevice] = useState(false);
-  const [hasStartedRecognition, setHasStartedRecognition] = useState(false);
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [transcript, setTranscript] = useState("");
   const [draft, setDraft] = useState("");
@@ -97,7 +96,9 @@ export default function VoiceDraftPanel({
   const transcriptRef = useRef("");
   const draftRef = useRef("");
   const noResultTimer = useRef<number | null>(null);
-  const transcriptInputRef = useRef<HTMLTextAreaElement | null>(null);
+  const preparationTimer = useRef<number | null>(null);
+  const preparationId = useRef(0);
+  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
 
   const stale = Boolean(draft) && draftVersion !== inputVersion;
   const approvalIsCurrent = approved && !stale;
@@ -105,12 +106,17 @@ export default function VoiceDraftPanel({
   const listening = recordingPhase === "listening";
 
   useEffect(() => {
-    const supportCheck = window.setTimeout(() => setSupported(Boolean(getSpeechRecognitionConstructor())), 0);
-    const deviceCheck = window.setTimeout(() => setIosDevice(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)), 0);
+    const supportCheck = window.setTimeout(() => {
+      setSupported(Boolean(getSpeechRecognitionConstructor()));
+      setIosDevice(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+    }, 0);
     return () => {
       window.clearTimeout(supportCheck);
-      window.clearTimeout(deviceCheck);
       if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
+      if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
+      preparationId.current += 1;
+      if (utteranceRef.current) window.speechSynthesis.cancel();
+      utteranceRef.current = null;
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
       recognition?.abort();
@@ -137,7 +143,7 @@ export default function VoiceDraftPanel({
     else publishReview(false, false, false);
   }
 
-  function startRecording(replace = false) {
+  function beginRecognition(replace = false) {
     const Recognition = getSpeechRecognitionConstructor();
     if (!Recognition) {
       setSupported(false);
@@ -151,7 +157,7 @@ export default function VoiceDraftPanel({
     const recognition = new Recognition();
     let receivedResult = false;
     recognition.lang = "ko-KR";
-    recognition.continuous = true;
+    recognition.continuous = !iosDevice;
     recognition.interimResults = true;
     transcriptBeforeRecording.current = replace ? "" : transcript.trim();
     if (replace) {
@@ -214,7 +220,6 @@ export default function VoiceDraftPanel({
         publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
       }, 20000);
       recognition.start();
-      setHasStartedRecognition(true);
     } catch {
       if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
       noResultTimer.current = null;
@@ -225,17 +230,64 @@ export default function VoiceDraftPanel({
     }
   }
 
+  function startRecording(replace = false) {
+    if (!iosDevice || typeof window.speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") {
+      beginRecognition(replace);
+      return;
+    }
+
+    const currentPreparation = ++preparationId.current;
+    const utterance = new SpeechSynthesisUtterance("녹음을 시작합니다");
+    utterance.lang = "ko-KR";
+    utterance.rate = 1.4;
+    utteranceRef.current = utterance;
+    setRecordingPhase("preparing");
+    setError("");
+    publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
+
+    const clearPreparation = () => {
+      if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
+      preparationTimer.current = null;
+      utteranceRef.current = null;
+    };
+    utterance.onend = () => {
+      if (preparationId.current !== currentPreparation) return;
+      preparationId.current += 1;
+      clearPreparation();
+      beginRecognition(replace);
+    };
+    const failPreparation = () => {
+      if (preparationId.current !== currentPreparation) return;
+      preparationId.current += 1;
+      clearPreparation();
+      setRecordingPhase("idle");
+      setError("녹음 시작 안내음을 재생하지 못했습니다. 다시 시도해주세요.");
+      publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
+    };
+    utterance.onerror = failPreparation;
+    preparationTimer.current = window.setTimeout(() => {
+      if (preparationId.current !== currentPreparation) return;
+      preparationId.current += 1;
+      window.speechSynthesis.cancel();
+      clearPreparation();
+      setRecordingPhase("idle");
+      setError("녹음 준비가 완료되지 않았습니다. 다시 시도해주세요.");
+      publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
+    }, 5000);
+    try {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      failPreparation();
+    }
+  }
+
   function stopRecording() {
     const recognition = recognitionRef.current;
     if (!recognition || recordingPhase !== "listening") return;
     setRecordingPhase("stopping");
     publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
     recognition.stop();
-  }
-
-  function openKeyboardDictation() {
-    transcriptInputRef.current?.focus();
-    setError("아이폰 키보드의 마이크 버튼을 눌러 말씀해주세요. Safari에서 두 번째 웹 음성 인식이 멈추는 문제를 피할 수 있습니다.");
   }
 
   function createDraft() {
@@ -256,8 +308,14 @@ export default function VoiceDraftPanel({
   }
 
   function resetVoiceDraft() {
+    if (iosDevice && recordingBusy) return;
     if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
     noResultTimer.current = null;
+    if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
+    preparationTimer.current = null;
+    preparationId.current += 1;
+    if (utteranceRef.current) window.speechSynthesis.cancel();
+    utteranceRef.current = null;
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     recognition?.abort();
@@ -282,18 +340,17 @@ export default function VoiceDraftPanel({
     </div>
 
     <div className="mt-5 flex flex-wrap gap-2">
-      <button type="button" onClick={listening ? stopRecording : iosDevice && hasStartedRecognition ? openKeyboardDictation : () => startRecording()} disabled={disabled || recordingPhase === "stopping"} className={listening ? "button-primary" : "button-outline"}>
-        {listening ? "■ 녹음 중지" : recordingPhase === "stopping" ? "녹음 종료 중…" : iosDevice && hasStartedRecognition ? "🎙 키보드 음성 입력" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
+      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || supported === null || recordingPhase === "stopping" || recordingPhase === "preparing" || (iosDevice && listening)} className={`${listening ? "button-primary" : "button-outline"} disabled:cursor-not-allowed disabled:opacity-60`}>
+        {iosDevice && listening ? "말을 마치면 자동 종료" : listening ? "■ 녹음 중지" : recordingPhase === "preparing" ? "녹음 준비 중…" : recordingPhase === "stopping" ? "녹음 종료 중…" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
       </button>
-      {transcript && !recordingBusy && !iosDevice && <button type="button" onClick={() => startRecording(true)} disabled={disabled} className="button-outline">다시 녹음</button>}
-      {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled} className="button-outline">음성·초안 초기화</button>}
+      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled} className="button-outline">다시 녹음</button>}
+      {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled || (iosDevice && recordingBusy)} className="button-outline">음성·초안 초기화</button>}
     </div>
     {supported === false && <p className="mt-3 text-xs leading-5 text-amber-800">현재 브라우저에서는 음성 변환을 지원하지 않습니다. 직접 입력은 계속 사용할 수 있습니다.</p>}
-    {iosDevice && hasStartedRecognition && <p className="mt-3 text-xs leading-5 text-slate-600">아이폰 Safari에서는 연속 녹음이 멈출 수 있어, 두 번째부터는 키보드 마이크로 음성을 입력합니다. 버튼을 누른 뒤 키보드의 마이크를 눌러주세요.</p>}
+    {iosDevice && <p className="mt-3 text-xs leading-5 text-slate-600">아이폰에서는 시작 안내음이 끝나면 녹음됩니다. 말을 마치고 잠시 기다리면 자동 종료되며, 초기화 후 같은 버튼으로 다시 녹음할 수 있습니다.</p>}
 
     <label className="mt-5 block text-sm font-bold text-slate-800" htmlFor="voice-transcript">음성 변환 결과
       <textarea
-        ref={transcriptInputRef}
         id="voice-transcript"
         value={transcript}
         disabled={disabled || recordingBusy}
