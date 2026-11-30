@@ -1,4 +1,4 @@
-// Run against B2's checkout until #63 is merged; never copy its calculator here.
+// Compile the merged B2 calculator directly; keep one implementation.
 const assert = require('node:assert/strict');
 const { test, after } = require('node:test');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const { resolve, join } = require('node:path');
 const { tmpdir } = require('node:os');
 const fixture = require('./fixtures/comparison.json');
-const web = resolve(process.env.COMPARISON_WEB_DIR || 'web');
+const web = resolve('web');
 const compiler = resolve('web/node_modules/typescript/bin/tsc');
 const output = mkdtempSync(join(tmpdir(), 'careit-comparison-'));
 try {

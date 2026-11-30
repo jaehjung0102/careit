@@ -45,18 +45,14 @@ python3 supabase/tests/check_comparison.py
 
 ## 실제 B2 계산 코드로 검사
 
-`web`에서 `npm ci`로 기존 개발 의존성을 설치한다. #28/PR #63은 아직 별도 브랜치이므로 그 소스를 임시 디렉터리로 읽어 검사한다. B2 소스는 수정하거나 이 PR에 복사하지 않는다. 아래 명령은 저장소 루트 기준이다.
+PR #63은 2026-11-30에 main으로 병합되었고, #68에도 최신 main을 반영했다. 이제 별도 브랜치나 임시 사본 없이 현재 저장소의 실제 계산 코드를 검사한다. 저장소 루트에서 실행한다.
 
 ```sh
 (cd web && npm ci)
-git fetch origin feat/b2-04-meal-comparison
-b2_fixture_dir=$(mktemp -d)
-git archive origin/feat/b2-04-meal-comparison web/src/lib/analytics | tar -x -C "$b2_fixture_dir"
-COMPARISON_WEB_DIR="$b2_fixture_dir/web" node --test supabase/tests/comparison-calculations.cjs
-rm -rf "$b2_fixture_dir"
+node --test supabase/tests/comparison-calculations.cjs
 ```
 
-#63이 현재 브랜치에 통합된 뒤에는 `node --test supabase/tests/comparison-calculations.cjs`만 실행한다. 계산 파일이 없거나 컴파일/검사가 실패하면 실패로 종료하며 건너뛰지 않는다. 기존 TypeScript 컴파일러를 사용하며 새 npm 의존성은 없다.
+계산 파일이 없거나 컴파일/검사가 실패하면 실패로 종료하며 건너뛰지 않는다. 기존 TypeScript 컴파일러를 사용하며 새 npm 의존성은 없다.
 
 ## 검증 결과와 추가 연결 사항
 
@@ -67,6 +63,15 @@ rm -rf "$b2_fixture_dir"
 1. 실제 `observed_at`, 수분 정량·집계 기간·완료 여부, 최신 승인 원본의 저장 계약. DB version만으로 AI 승인을 간주하거나 `created_at`/`updated_at`을 관찰 시각으로 쓰지 않는다.
 2. #63의 `ComparisonRepository` 실제 DB 어댑터: 요청 사용자 RLS로 현재 관찰과 `historyWindows` 합집합의 **모든 페이지**를 일관된 snapshot에서 읽고 접근을 재검사한다. 최근 30건 조회나 수정 이력 배열을 비교 자료로 재사용하지 않는다. 부분 조회는 성공으로 처리하지 않는다.
 3. `/api/changes`와 F2 화면의 실제 연결 후 사용자별 근거·단위·자료 부족·실패 재시도 확인. `data_source: mock`인 이 fixture를 운영 성공 응답의 대체 자료로 쓰지 않는다.
-4. 선행 PR #61/#64와 #63의 merge·DB 적용·배포는 조장 리뷰가 필요하다.
+4. #63은 main 병합 완료다. 선행 PR #61/#64 및 #68은 리뷰·DB 적용·배포 확인이 남아 있다. 11/30 조장 리뷰에 따라 Production migration은 보류 중이며 이 작업에서 원격 DB를 변경하지 않는다.
 
 #20 자체는 UI를 변경하지 않아 사용자 모바일 재검증은 필요 없다. 실제 비교 화면 통합·배포 후에는 팀 로그인, 다른 사용자 격리, 표시 수치와 근거, 작은 화면에서의 표시를 확인한다.
+
+2026-12-01 최신 main(`ff6b59e`) 통합 후 다시 검사했다. 기본 경로의 비교 18개, API/분석/인계 207개, 음성 상태 3개, SQL 4종 및 rollback·컨테이너 정리, lint·기본 production build가 모두 통과했다. 실기기·운영 Auth/DB 검증은 이 결과에 포함하지 않는다.
+
+## 2026-12-01 협업 질문에 대한 현재 상태
+
+- #27의 서버 `authenticate` / `authorizeResident`: #61의 브라우저 로그인·디렉터리 helper와 별개이며 아직 공용 서버 구현이 없다. 후속 B1 작업에서 실제 토큰을 Supabase Auth로 검증하고, 요청 사용자 JWT를 전달한 클라이언트의 RLS로 어르신 접근을 조회해야 한다. JWT 단순 decode나 service_role 조회로 사용자 권한을 대신하지 않는다. B2 API의 주입 경계와 연결할 때 그 인터페이스를 유지한다.
+- #27의 V3/승인 저장: #25의 합의 방향은 존재하지만 현재 #64의 17항목 snapshot에는 실제 관찰 시각·정량 수분·AI 승인 원문이 없다. 입력 revision과 DB version을 구분한 migration·생성/수정/승인 저장 및 F1 확인 화면의 후속 구현이 필요하다. 과거 행에 관찰 시각이나 승인 사실을 만들어 채우지 않는다.
+- #58의 인계 저장: 현재 B1 migration에는 인계 테이블·이벤트·request ledger가 없다. B1 DB/RPC/RLS와 B2 repository 연결을 함께 구현해야 하며 상태 변경·이벤트·중복 요청 처리는 하나의 transaction이어야 한다. 관찰 수정 RPC를 인계 저장으로 재사용하거나 메모리 저장을 DB 완료로 표시하지 않는다.
+- 위 항목은 #20 fixture 검사의 구현 범위와 구별하며 실제 DB 조회·저장 완료로 전달하지 않는다. 관련 후속 범위는 #27/#28/#58과 통합 검증 #22/#30에 연결해 조장과 배정·일정을 확정해야 한다. 현재 배정/연결 날짜가 확정되지 않아 완료일을 약속하지 않는다. Production DB 적용 보류도 유지한다.
