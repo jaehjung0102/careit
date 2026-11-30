@@ -55,7 +55,7 @@ commit;
 
 ## 검증 결과
 
-- PR #56 수정본은 별도 재리뷰 후 승인했다. 이 브랜치는 현재 main의 버튼 폼에 resident 목록/team ID props만 추가하며 음성 로직을 복제하지 않는다. #56이 먼저 병합되면 최신 main 반영·충돌/빌드를 재확인해야 한다.
+- PR #56이 병합된 최신 main을 반영했다. 기존 음성 로직은 유지하고, 같은 기록 폼에 resident 목록과 team ID를 연결했다. 통합 후 lint·테스트·Production 빌드를 다시 확인했다.
 - `npm run lint`, 기본 `npm run build`: 통과.
 - PGlite에서 전체 migration + 기존 foundation SQL 검사 + 신규 팀 관찰 SQL 검사: 통과. Auth는 fixture이며 실제 로그인 결과와 구분한다.
 - 실제 로컬 Supabase에 신규 migration을 적용했다. 네 영구 시연 계정으로 비밀번호 로그인·실제 디렉터리·자기 팀 저장·다시 로그인 후 공유 기록 조회를 검증했다.
