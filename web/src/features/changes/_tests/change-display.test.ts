@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  STATUS_DISPLAY, baselineLabel, excludedCount, formatDelta, formatValue, kstTime, outOfScopeCount,
+  STATUS_DISPLAY, baselineLabel, excludedCount, formatDelta, formatValue, kstDateTime, kstTime, outOfScopeCount,
   type Comparison,
 } from "../changeContract";
 import { CHANGE_CASES, MOCK_FAILURE } from "../changeMock";
@@ -65,6 +65,14 @@ test("baseline window and KST evidence times", () => {
   assert.equal(baselineLabel(find("missing-observation-time", "meal"), 3), null);
   assert.equal(kstTime("2026-11-19T03:15:00.000Z"), "12:15");
   assert.equal(kstTime("2026-11-19T09:00:00.000Z"), "18:00");
+});
+
+test("evaluation date and time both follow Asia/Seoul across midnight", () => {
+  assert.equal(kstDateTime("2026-11-24T15:30:00.000Z"), "11/25 00:30");
+  assert.equal(kstDateTime("2026-11-24T14:59:00.000Z"), "11/24 23:59");
+  assert.equal(kstDateTime("2026-11-24T15:00:00.000Z"), "11/25 00:00");
+  assert.equal(kstDateTime("2026-12-31T15:00:00.000Z"), "1/1 00:00");
+  assert.equal(kstDateTime("not-a-date"), "");
 });
 
 test("all mock responses are marked as mock, and the read failure is retryable", () => {

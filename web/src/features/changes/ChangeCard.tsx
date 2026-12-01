@@ -1,7 +1,7 @@
 import { StatusBadge } from "@/components/ui";
 import {
   CONTEXT_LABEL, EXCLUDED_REASONS, METRIC_LABEL, OUT_OF_SCOPE_REASONS, REASON_LABEL, STATUS_DISPLAY,
-  baselineLabel, basisLabel, excludedCount, formatDelta, formatValue, kstTime, outOfScopeCount, shortDate,
+  baselineLabel, basisLabel, excludedCount, formatDelta, formatValue, kstDateTime, kstTime, outOfScopeCount, shortDate,
   type ChangesData, type Comparison, type ContextItem,
 } from "./changeContract";
 
@@ -22,7 +22,7 @@ export function ChangeCard({ name, room, observedLabel, data }: {
       <ContextBlock items={data.context} />
       <p className="mt-3 text-[11px] leading-4 text-slate-400">
         {data.access_scope === "author_only" ? "내가 작성한 기록끼리만 비교했어요." : "시설에서 볼 수 있는 기록을 비교했어요."}
-        {" "}평가 시각 {shortDate(data.evaluated_at.slice(0, 10))} {kstTime(data.evaluated_at)}
+        {" "}평가 시각 {kstDateTime(data.evaluated_at)}
       </p>
     </li>
   );

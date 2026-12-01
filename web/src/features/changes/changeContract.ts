@@ -169,6 +169,14 @@ export function kstTime(iso: string): string {
   return new Date(ms + 9 * 60 * 60 * 1000).toISOString().slice(11, 16);
 }
 
+// UTC 시각을 KST "M/D HH:MM"으로. 날짜도 서울 기준이라 자정~09시 경계에서 하루 밀리지 않는다.
+export function kstDateTime(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const kst = new Date(ms + 9 * 60 * 60 * 1000).toISOString();
+  return `${shortDate(kst.slice(0, 10))} ${kst.slice(11, 16)}`;
+}
+
 export const CONTEXT_LABEL: Record<ContextCategory, string> = {
   bowel: "배변", urination: "배뇨", walking: "보행 도움", pain: "통증", skin: "피부", sleep: "수면",
   mood: "기분", cognition: "인지", communication: "의사소통", hygiene: "위생", oral_care: "구강 관리",
