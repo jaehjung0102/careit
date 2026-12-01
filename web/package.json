@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --test src/features/recording/voiceRecordingState.test.mjs"
+    "test": "node --experimental-strip-types --test src/features/recording/voiceRecordingState.test.mjs src/app/api/voice/transcribe/route.test.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

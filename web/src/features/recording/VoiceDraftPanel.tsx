@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
 import { isCurrentRecognition, makeVoiceReviewState } from "./voiceRecordingState.mjs";
 
 type ReviewState = {
@@ -85,6 +86,7 @@ export default function VoiceDraftPanel({
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [iosDevice, setIosDevice] = useState(false);
+  const [demoConfirmed, setDemoConfirmed] = useState(false);
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [transcript, setTranscript] = useState("");
   const [draft, setDraft] = useState("");
@@ -96,9 +98,11 @@ export default function VoiceDraftPanel({
   const transcriptRef = useRef("");
   const draftRef = useRef("");
   const noResultTimer = useRef<number | null>(null);
-  const preparationTimer = useRef<number | null>(null);
-  const preparationId = useRef(0);
-  const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const uploadRef = useRef<AbortController | null>(null);
+  const recordingId = useRef(0);
+  const maxDurationTimer = useRef<number | null>(null);
 
   const stale = Boolean(draft) && draftVersion !== inputVersion;
   const approvalIsCurrent = approved && !stale;
@@ -107,19 +111,24 @@ export default function VoiceDraftPanel({
 
   useEffect(() => {
     const supportCheck = window.setTimeout(() => {
-      setSupported(Boolean(getSpeechRecognitionConstructor()));
-      setIosDevice(/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      setIosDevice(ios);
+      setSupported(ios ? Boolean(navigator.mediaDevices && typeof window.MediaRecorder !== "undefined") : Boolean(getSpeechRecognitionConstructor()));
     }, 0);
     return () => {
       window.clearTimeout(supportCheck);
       if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
-      if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
-      preparationId.current += 1;
-      if (utteranceRef.current) window.speechSynthesis.cancel();
-      utteranceRef.current = null;
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
       recognition?.abort();
+      recordingId.current += 1;
+      uploadRef.current?.abort();
+      uploadRef.current = null;
+      if (maxDurationTimer.current) window.clearTimeout(maxDurationTimer.current);
+      if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+      recorderRef.current = null;
+      streamRef.current?.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
     };
   }, []);
 
@@ -231,58 +240,132 @@ export default function VoiceDraftPanel({
   }
 
   function startRecording(replace = false) {
-    if (!iosDevice || typeof window.speechSynthesis === "undefined" || typeof SpeechSynthesisUtterance === "undefined") {
-      beginRecognition(replace);
-      return;
-    }
+    if (iosDevice) { void startFileRecording(replace); return; }
+    beginRecognition(replace);
+  }
 
-    const currentPreparation = ++preparationId.current;
-    const utterance = new SpeechSynthesisUtterance("녹음을 시작합니다");
-    utterance.lang = "ko-KR";
-    utterance.rate = 1.4;
-    utteranceRef.current = utterance;
+  async function startFileRecording(replace: boolean) {
+    if (!demoConfirmed || !navigator.mediaDevices?.getUserMedia || !window.MediaRecorder || recorderRef.current || uploadRef.current) return;
+    const id = ++recordingId.current;
     setRecordingPhase("preparing");
     setError("");
+    setApproved(false);
     publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
-
-    const clearPreparation = () => {
-      if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
-      preparationTimer.current = null;
-      utteranceRef.current = null;
-    };
-    utterance.onend = () => {
-      if (preparationId.current !== currentPreparation) return;
-      preparationId.current += 1;
-      clearPreparation();
-      beginRecognition(replace);
-    };
-    const failPreparation = () => {
-      if (preparationId.current !== currentPreparation) return;
-      preparationId.current += 1;
-      clearPreparation();
-      setRecordingPhase("idle");
-      setError("녹음 시작 안내음을 재생하지 못했습니다. 다시 시도해주세요.");
-      publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
-    };
-    utterance.onerror = failPreparation;
-    preparationTimer.current = window.setTimeout(() => {
-      if (preparationId.current !== currentPreparation) return;
-      preparationId.current += 1;
-      window.speechSynthesis.cancel();
-      clearPreparation();
-      setRecordingPhase("idle");
-      setError("녹음 준비가 완료되지 않았습니다. 다시 시도해주세요.");
-      publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
-    }, 5000);
     try {
-      window.speechSynthesis.cancel();
-      window.speechSynthesis.speak(utterance);
+      // A new stream and recorder are required for every iOS recording session.
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (recordingId.current !== id) { stream.getTracks().forEach((track) => track.stop()); return; }
+      streamRef.current = stream;
+      const mimeType = ["audio/mp4", "audio/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const chunks: Blob[] = [];
+      const before = replace ? "" : transcriptRef.current.trim();
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+      recorder.onerror = () => {
+        if (recordingId.current !== id) return;
+        finishFileRecording(id, "마이크 녹음 중 오류가 발생했습니다. 다시 시도해주세요.");
+      };
+      recorder.onstop = () => {
+        if (recordingId.current !== id) return;
+        recorderRef.current = null;
+        streamRef.current?.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+        if (maxDurationTimer.current) window.clearTimeout(maxDurationTimer.current);
+        maxDurationTimer.current = null;
+        const blob = new Blob(chunks, { type: (recorder.mimeType || mimeType || "audio/mp4").split(";")[0] });
+        if (!blob.size) { finishFileRecording(id, "녹음된 음성이 없습니다. 다시 시도해주세요."); return; }
+        void transcribeFile(id, blob, before);
+      };
+      if (replace) {
+        transcriptRef.current = "";
+        setTranscript("");
+        draftRef.current = "";
+        setDraft("");
+        setDraftVersion(null);
+      }
+      recorder.start();
+      setRecordingPhase("listening");
+      maxDurationTimer.current = window.setTimeout(() => {
+        if (recordingId.current === id && recorder.state === "recording") recorder.stop();
+      }, 60000);
     } catch {
-      failPreparation();
+      if (recordingId.current === id) finishFileRecording(id, "마이크 사용을 허용하고 다시 시도해주세요.");
+    }
+  }
+
+  function finishFileRecording(id: number, message: string) {
+    if (recordingId.current !== id) return;
+    if (maxDurationTimer.current) window.clearTimeout(maxDurationTimer.current);
+    maxDurationTimer.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state !== "inactive") recorder.stop();
+    }
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    uploadRef.current = null;
+    setRecordingPhase("idle");
+    setError(message);
+    publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
+  }
+
+  async function transcribeFile(id: number, blob: Blob, before: string) {
+    const controller = new AbortController();
+    uploadRef.current = controller;
+    setRecordingPhase("stopping");
+    try {
+      const client = createClient();
+      const { data, error: authError } = await client.auth.getSession();
+      let session = data.session;
+      if (authError) throw authError;
+      if (!session) {
+        const signedIn = await client.auth.signInAnonymously();
+        if (signedIn.error) throw signedIn.error;
+        session = signedIn.data.session;
+      }
+      if (recordingId.current !== id) return;
+      if (!session) throw new Error("로그인 상태를 확인할 수 없습니다. 다시 시도해주세요.");
+      const body = new FormData();
+      const extension = blob.type.includes("webm") ? "webm" : "mp4";
+      body.append("file", blob, `recording.${extension}`);
+      const response = await fetch("/api/voice/transcribe", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        body,
+        signal: controller.signal,
+        cache: "no-store",
+      });
+      const result = await response.json() as { text?: string; error?: string };
+      if (recordingId.current !== id) return;
+      if (!response.ok || !result.text?.trim()) throw new Error(result.error || "음성을 문자로 바꾸지 못했습니다.");
+      const next = [before, result.text.trim()].filter(Boolean).join(" ");
+      transcriptRef.current = next;
+      setTranscript(next);
+      draftRef.current = "";
+      setDraft("");
+      setDraftVersion(null);
+      setError("");
+      setApproved(false);
+      publishReview(true, false, false);
+      setRecordingPhase("idle");
+      uploadRef.current = null;
+    } catch (cause) {
+      if (recordingId.current !== id || controller.signal.aborted) return;
+      finishFileRecording(id, cause instanceof Error ? cause.message : "음성 변환에 실패했습니다. 다시 시도해주세요.");
     }
   }
 
   function stopRecording() {
+    if (iosDevice) {
+      const recorder = recorderRef.current;
+      if (!recorder || recorder.state !== "recording" || recordingPhase !== "listening") return;
+      setRecordingPhase("stopping");
+      recorder.stop();
+      return;
+    }
     const recognition = recognitionRef.current;
     if (!recognition || recordingPhase !== "listening") return;
     setRecordingPhase("stopping");
@@ -308,14 +391,18 @@ export default function VoiceDraftPanel({
   }
 
   function resetVoiceDraft() {
-    if (iosDevice && recordingBusy) return;
+    recordingId.current += 1;
+    uploadRef.current?.abort();
+    uploadRef.current = null;
+    if (maxDurationTimer.current) window.clearTimeout(maxDurationTimer.current);
+    maxDurationTimer.current = null;
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
     if (noResultTimer.current) window.clearTimeout(noResultTimer.current);
     noResultTimer.current = null;
-    if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
-    preparationTimer.current = null;
-    preparationId.current += 1;
-    if (utteranceRef.current) window.speechSynthesis.cancel();
-    utteranceRef.current = null;
     const recognition = recognitionRef.current;
     recognitionRef.current = null;
     recognition?.abort();
@@ -336,18 +423,21 @@ export default function VoiceDraftPanel({
         <h3 id="voice-draft-title" className="text-sm font-bold text-slate-900">음성 입력·AI 초안 검토</h3>
         <p className="mt-1 text-xs leading-5 text-slate-600">음성 결과를 직접 고친 뒤 예시 초안을 만들고 확인해주세요. 버튼 입력만 사용할 수도 있습니다.</p>
       </div>
-      <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-teal-700">AI API 연결 전 · MOCK</span>
+      <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-teal-700">음성 변환 · 초안 예시</span>
     </div>
 
     <div className="mt-5 flex flex-wrap gap-2">
-      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || supported === null || recordingPhase === "stopping" || recordingPhase === "preparing" || (iosDevice && listening)} className={`${listening ? "button-primary" : "button-outline"} disabled:cursor-not-allowed disabled:opacity-60`}>
-        {iosDevice && listening ? "말을 마치면 자동 종료" : listening ? "■ 녹음 중지" : recordingPhase === "preparing" ? "녹음 준비 중…" : recordingPhase === "stopping" ? "녹음 종료 중…" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
+      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || supported !== true || recordingPhase === "stopping" || recordingPhase === "preparing" || (iosDevice && !demoConfirmed)} className={`${listening ? "button-primary" : "button-outline"} disabled:cursor-not-allowed disabled:opacity-60`}>
+        {listening ? "■ 녹음 중지" : recordingPhase === "preparing" ? "마이크 준비 중…" : recordingPhase === "stopping" ? "음성 변환 중…" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
       </button>
-      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled} className="button-outline">다시 녹음</button>}
-      {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled || (iosDevice && recordingBusy)} className="button-outline">음성·초안 초기화</button>}
+      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled || (iosDevice && !demoConfirmed)} className="button-outline">다시 녹음</button>}
+      {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled} className="button-outline">음성·초안 초기화</button>}
     </div>
     {supported === false && <p className="mt-3 text-xs leading-5 text-amber-800">현재 브라우저에서는 음성 변환을 지원하지 않습니다. 직접 입력은 계속 사용할 수 있습니다.</p>}
-    {iosDevice && <p className="mt-3 text-xs leading-5 text-slate-600">아이폰에서는 시작 안내음이 끝나면 녹음됩니다. 말을 마치고 잠시 기다리면 자동 종료되며, 초기화 후 같은 버튼으로 다시 녹음할 수 있습니다.</p>}
+    {iosDevice && <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
+      <p>아이폰에서는 녹음 중지를 누르면 서버에서 문자로 변환합니다. 초기화하면 이전 결과와 진행 중인 변환이 취소됩니다.</p>
+      <label className="flex items-start gap-2"><input type="checkbox" checked={demoConfirmed} onChange={(event) => setDemoConfirmed(event.target.checked)} disabled={recordingBusy} className="mt-1" />가상 시연 데이터만 녹음하며, 변환을 위해 녹음 파일이 OpenAI에 전송됨을 확인했습니다.</label>
+    </div>}
 
     <label className="mt-5 block text-sm font-bold text-slate-800" htmlFor="voice-transcript">음성 변환 결과
       <textarea
@@ -388,6 +478,6 @@ export default function VoiceDraftPanel({
     </div>}
 
     {error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{error}</p>}
-    <p className="mt-4 text-xs leading-5 text-slate-500">현재 단계에서는 음성 원문과 예시 초안을 Supabase에 저장하지 않습니다. 실제 AI 변환·저장은 B2 API와 DB 계약 연결 후 추가합니다.</p>
+    <p className="mt-4 text-xs leading-5 text-slate-500">음성 원문과 예시 초안은 Supabase에 저장하지 않습니다. 초안 문장은 예시이며 직접 검토해야 합니다.</p>
   </section>;
 }

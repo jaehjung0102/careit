@@ -40,6 +40,8 @@ NEXT_PUBLIC_SUPABASE_URL
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 ```
 
+For the iPhone demo voice transcription, also set `OPENAI_API_KEY` in the Vercel project's server environment variables for both Preview and Production. Keep this variable out of the `NEXT_PUBLIC_` namespace and never commit its value. After changing environment variables, redeploy the relevant deployment. Voice recording uses anonymous Supabase authentication, sends the temporary recording to OpenAI for Korean transcription, and does not save the audio or transcript to Supabase. Use only fictional demo data until the team agrees on a real-data policy.
+
 Deploy `main` to Production. Pull requests may use Preview deployments, but the shared mobile QA URL must always point to the Production deployment from `main`.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
