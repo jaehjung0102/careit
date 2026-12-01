@@ -1,0 +1,149 @@
+// F2-05 운영 현황·내보내기 화면의 계약과 순수 함수.
+// 집계는 #29(GET /api/operations/summary) 응답 형식을 그대로 쓴다.
+// 내보내기 행은 #21(B1-05) 출력 데이터가 확정되기 전의 mock 형식이며, #14에서 실제 데이터로 교체한다.
+
+export type ReflectionStatus = "pending" | "reflected" | null;
+
+export type OperationsSummaryResponse = {
+  data: {
+    date: string;
+    timezone: "Asia/Seoul";
+    unacknowledged_handovers: number;
+    overdue_handovers: number;
+    pending_reflection: number | null;
+    saved_today: number;
+    evaluated_at: string;
+  };
+  meta: { contract_version: string; data_source: "mock" | "live" };
+};
+
+export type ExportRecord = {
+  id: string;
+  resident_id: string;
+  resident_name: string;
+  room: string;
+  observed_at: string;
+  created_at: string;
+  meal_period: "아침" | "점심" | "저녁" | null;
+  meal: string | null;
+  water: string | null;
+  approved_text: string;
+  reflection_status: ReflectionStatus;
+  reflected_at: string | null;
+};
+
+export type StatusFilter = "all" | "pending" | "reflected" | "unknown";
+
+export type ExportFilter = {
+  from: string; // 관찰일(서울) YYYY-MM-DD, 빈 문자열이면 제한 없음
+  to: string;
+  residentId: string; // "all" 또는 resident_id
+  status: StatusFilter;
+};
+
+export const DEFAULT_FILTER: ExportFilter = { from: "", to: "", residentId: "all", status: "all" };
+
+export const REFLECTION_LABEL = {
+  pending: "반영 대기",
+  reflected: "반영 완료",
+  unknown: "확인 불가",
+} as const;
+
+export function reflectionKey(status: ReflectionStatus): Exclude<StatusFilter, "all"> {
+  return status ?? "unknown";
+}
+
+export function reflectionTone(status: ReflectionStatus): "teal" | "amber" | "slate" {
+  return status === "reflected" ? "teal" : status === "pending" ? "amber" : "slate";
+}
+
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+
+// 시간대가 있는 ISO 시각을 서울 기준 "YYYY-MM-DD HH:MM"으로. 잘못된 값은 빈 문자열.
+export function kstStamp(iso: string | null): string {
+  if (!iso) return "";
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  const s = new Date(ms + KST_OFFSET_MS).toISOString();
+  return `${s.slice(0, 10)} ${s.slice(11, 16)}`;
+}
+
+export function kstDay(iso: string): string {
+  return kstStamp(iso).slice(0, 10);
+}
+
+// "M/D HH:MM" 화면 표시용
+export function kstShort(iso: string | null): string {
+  const s = kstStamp(iso);
+  if (!s) return "";
+  return `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} ${s.slice(11)}`;
+}
+
+export function filterProblem(filter: ExportFilter): string | null {
+  if (filter.from && filter.to && filter.from > filter.to) return "시작일이 종료일보다 늦어요. 기간을 다시 골라 주세요.";
+  return null;
+}
+
+export function filterRecords(rows: readonly ExportRecord[], filter: ExportFilter): ExportRecord[] {
+  if (filterProblem(filter)) return [];
+  return rows
+    .filter((r) => {
+      const day = kstDay(r.observed_at);
+      if (filter.from && day < filter.from) return false;
+      if (filter.to && day > filter.to) return false;
+      if (filter.residentId !== "all" && r.resident_id !== filter.residentId) return false;
+      if (filter.status !== "all" && reflectionKey(r.reflection_status) !== filter.status) return false;
+      return true;
+    })
+    .sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at));
+}
+
+export function countByStatus(rows: readonly ExportRecord[]): Record<Exclude<StatusFilter, "all">, number> {
+  const out = { pending: 0, reflected: 0, unknown: 0 };
+  for (const r of rows) out[reflectionKey(r.reflection_status)]++;
+  return out;
+}
+
+// 반영 대기 집계: 상태를 모르는 행이 하나라도 있으면 null(확인 불가). #29 규칙과 같다.
+export function pendingCount(rows: readonly ExportRecord[]): number | null {
+  const c = countByStatus(rows);
+  return c.unknown > 0 ? null : c.pending;
+}
+
+export const CSV_COLUMNS = [
+  "기록 ID", "어르신", "호실", "관찰 시각(KST)", "저장 시각(KST)", "끼니", "식사", "수분", "기록 문장", "반영 상태", "반영 시각(KST)",
+] as const;
+
+const EMPTY = "기록 없음";
+
+export function exportCells(r: ExportRecord): string[] {
+  return [
+    r.id, r.resident_name, r.room, kstStamp(r.observed_at), kstStamp(r.created_at),
+    r.meal_period ?? EMPTY, r.meal ?? EMPTY, r.water ?? EMPTY, r.approved_text,
+    REFLECTION_LABEL[reflectionKey(r.reflection_status)], kstStamp(r.reflected_at),
+  ];
+}
+
+// 엑셀이 수식으로 실행하지 않도록 =, +, -, @, 탭, CR로 시작하는 값 앞에 '를 붙이고,
+// 쉼표·따옴표·줄바꿈이 있으면 큰따옴표로 감싼다.
+export function csvCell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+// 한글이 엑셀에서 깨지지 않게 UTF-8 BOM을 붙이고 CRLF로 줄을 나눈다.
+export function toCsv(rows: readonly ExportRecord[]): string {
+  const lines = [CSV_COLUMNS.map(csvCell).join(","), ...rows.map((r) => exportCells(r).map(csvCell).join(","))];
+  return `﻿${lines.join("\r\n")}\r\n`;
+}
+
+export function exportFileName(filter: ExportFilter, ext: "csv" | "pdf"): string {
+  return `careit-records_${filter.from || "start"}_${filter.to || "end"}.${ext}`;
+}
+
+export function describeFilter(filter: ExportFilter, residentName?: string): string {
+  const period = filter.from || filter.to ? `${filter.from || "처음"} ~ ${filter.to || "최근"}` : "전체 기간";
+  const who = filter.residentId === "all" ? "모든 어르신" : `${residentName ?? filter.residentId} 어르신`;
+  const status = filter.status === "all" ? "모든 반영 상태" : REFLECTION_LABEL[filter.status];
+  return `${period} · ${who} · ${status}`;
+}
