@@ -101,8 +101,10 @@ function ObservationInputs({ initialId }: { initialId: string }) {
       setInputVersion((previous) => previous + 1);
       resetVoiceReview();
       requestId.current = null;
-    } catch {
-      setMessage("저장하지 못했습니다. 확장 데이터베이스 변경이 적용되었는지 확인한 뒤 다시 시도해주세요. 선택한 내용은 유지됩니다.");
+    } catch (error) {
+      setMessage(error instanceof Error && error.message === "GitHub 로그인이 필요합니다."
+        ? "로그인이 만료되었습니다. 다시 로그인한 뒤 저장해주세요. 선택한 내용은 유지됩니다."
+        : "저장하지 못했습니다. 확장 데이터베이스 변경이 적용되었는지 확인한 뒤 다시 시도해주세요. 선택한 내용은 유지됩니다.");
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -170,7 +172,7 @@ function ObservationInputs({ initialId }: { initialId: string }) {
     </section>
 
     <section className="panel p-5 sm:p-6">
-      <SectionTitle title="저장한 기록" subtitle="이 브라우저의 작성자 계정으로 저장한 최근 30건입니다." />
+      <SectionTitle title="저장한 기록" subtitle="현재 로그인한 계정으로 저장한 최근 30건입니다." />
       {loading ? <p className="mt-4 text-sm text-slate-500">기록을 불러오는 중…</p> : loadError ? <div className="mt-4 text-sm"><p>기록을 불러오지 못했습니다. Supabase 연결 설정을 확인해주세요.</p><button className="button-outline mt-3" onClick={reload}>다시 불러오기</button></div> : records.length === 0 ? <p className="mt-4 text-sm text-slate-500">아직 저장한 기록이 없습니다.</p> : null}
       <div className="mt-4 space-y-3">{records.map((record) => <article key={record.id} className="rounded-xl border border-slate-200 p-4">
         <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{residents.find((item) => item.id === record.resident_id)?.name ?? "어르신"} 어르신 · {record.meal_period ?? "기존 기록"}</strong><time className="text-xs text-slate-500" dateTime={record.created_at}>{new Date(record.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></div>
