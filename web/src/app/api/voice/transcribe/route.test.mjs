@@ -32,7 +32,7 @@ test("authenticated demo audio is sent for Korean transcription and is not cache
   process.env.OPENAI_API_KEY = "test-server-key";
   process.env.NEXT_PUBLIC_SUPABASE_URL = "https://example.supabase.co";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test-publishable-key";
-  let sentToOpenAI = false;
+  const forwardedTypes = [];
   globalThis.fetch = async (input, init) => {
     const url = String(input);
     if (url.includes("/auth/v1/user")) {
@@ -41,17 +41,19 @@ test("authenticated demo audio is sent for Korean transcription and is not cache
     assert.equal(url, "https://api.openai.com/v1/audio/transcriptions");
     assert.equal(init.headers.Authorization, "Bearer test-server-key");
     assert.equal(init.body.get("model"), "gpt-transcribe");
-    assert.equal(init.body.get("language"), "ko");
-    assert.equal(init.body.get("file").type, "audio/mp4");
-    sentToOpenAI = true;
+    assert.equal(init.body.get("languages[]"), "ko");
+    assert.equal(init.body.has("language"), false);
+    forwardedTypes.push(init.body.get("file").type);
     return Response.json({ text: "식사를 절반 드셨습니다." });
   };
   try {
-    const response = await POST(requestWithFile());
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { text: "식사를 절반 드셨습니다." });
-    assert.equal(response.headers.get("Cache-Control"), "no-store");
-    assert.equal(sentToOpenAI, true);
+    for (const type of ["audio/mp4", "audio/webm", "audio/ogg"]) {
+      const response = await POST(requestWithFile(type));
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { text: "식사를 절반 드셨습니다." });
+      assert.equal(response.headers.get("Cache-Control"), "no-store");
+    }
+    assert.deepEqual(forwardedTypes, ["audio/mp4", "audio/webm", "audio/ogg"]);
   } finally {
     globalThis.fetch = old.fetch;
     for (const [name, value] of [

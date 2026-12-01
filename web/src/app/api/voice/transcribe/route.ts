@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 
 const maxBytes = 10 * 1024 * 1024;
-const allowedTypes = new Set(["audio/mp4", "audio/webm", "audio/x-m4a", "audio/m4a"]);
+const allowedTypes = new Set(["audio/mp4", "audio/webm", "audio/ogg", "audio/x-m4a", "audio/m4a"]);
 
 function failure(message: string, status: number) {
   return Response.json({ error: message }, { status, headers: { "Cache-Control": "no-store" } });
@@ -33,7 +33,7 @@ export async function POST(request: Request) {
 
   const body = new FormData();
   body.append("model", "gpt-transcribe");
-  body.append("language", "ko");
+  body.append("languages[]", "ko");
   body.append("file", file, file.name);
   try {
     const response = await fetch("https://api.openai.com/v1/audio/transcriptions", {

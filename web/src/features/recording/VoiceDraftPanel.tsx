@@ -44,6 +44,7 @@ type SpeechRecognitionLike = {
 };
 
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
+const audioMimeTypes = ["audio/mp4", "audio/webm", "audio/ogg"];
 
 type VoiceDraftPanelProps = {
   disabled: boolean;
@@ -86,6 +87,7 @@ export default function VoiceDraftPanel({
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [iosDevice, setIosDevice] = useState(false);
+  const [fileRecordingAvailable, setFileRecordingAvailable] = useState(false);
   const [demoConfirmed, setDemoConfirmed] = useState(false);
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [transcript, setTranscript] = useState("");
@@ -112,8 +114,12 @@ export default function VoiceDraftPanel({
   useEffect(() => {
     const supportCheck = window.setTimeout(() => {
       const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      const fileRecording = Boolean(navigator.mediaDevices
+        && typeof window.MediaRecorder !== "undefined"
+        && audioMimeTypes.some((type) => MediaRecorder.isTypeSupported(type)));
       setIosDevice(ios);
-      setSupported(ios ? Boolean(navigator.mediaDevices && typeof window.MediaRecorder !== "undefined") : Boolean(getSpeechRecognitionConstructor()));
+      setFileRecordingAvailable(fileRecording);
+      setSupported(fileRecording || (!ios && Boolean(getSpeechRecognitionConstructor())));
     }, 0);
     return () => {
       window.clearTimeout(supportCheck);
@@ -240,7 +246,7 @@ export default function VoiceDraftPanel({
   }
 
   function startRecording(replace = false) {
-    if (iosDevice) { void startFileRecording(replace); return; }
+    if (fileRecordingAvailable) { void startFileRecording(replace); return; }
     beginRecognition(replace);
   }
 
@@ -252,12 +258,13 @@ export default function VoiceDraftPanel({
     setApproved(false);
     publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, true);
     try {
-      // A new stream and recorder are required for every iOS recording session.
+      // A new stream and recorder are required for every mobile recording session.
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (recordingId.current !== id) { stream.getTracks().forEach((track) => track.stop()); return; }
       streamRef.current = stream;
-      const mimeType = ["audio/mp4", "audio/webm"].find((type) => MediaRecorder.isTypeSupported(type));
-      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      const mimeType = audioMimeTypes.find((type) => MediaRecorder.isTypeSupported(type));
+      if (!mimeType) throw new Error("지원하지 않는 녹음 형식입니다.");
+      const recorder = new MediaRecorder(stream, { mimeType });
       const chunks: Blob[] = [];
       const before = replace ? "" : transcriptRef.current.trim();
       recorderRef.current = recorder;
@@ -273,7 +280,7 @@ export default function VoiceDraftPanel({
         streamRef.current = null;
         if (maxDurationTimer.current) window.clearTimeout(maxDurationTimer.current);
         maxDurationTimer.current = null;
-        const blob = new Blob(chunks, { type: (recorder.mimeType || mimeType || "audio/mp4").split(";")[0] });
+        const blob = new Blob(chunks, { type: (recorder.mimeType || mimeType).split(";")[0] });
         if (!blob.size) { finishFileRecording(id, "녹음된 음성이 없습니다. 다시 시도해주세요."); return; }
         void transcribeFile(id, blob, before);
       };
@@ -329,7 +336,7 @@ export default function VoiceDraftPanel({
       if (recordingId.current !== id) return;
       if (!session) throw new Error("로그인 상태를 확인할 수 없습니다. 다시 시도해주세요.");
       const body = new FormData();
-      const extension = blob.type.includes("webm") ? "webm" : "mp4";
+      const extension = blob.type.includes("webm") ? "webm" : blob.type.includes("ogg") ? "ogg" : "mp4";
       body.append("file", blob, `recording.${extension}`);
       const response = await fetch("/api/voice/transcribe", {
         method: "POST",
@@ -359,7 +366,7 @@ export default function VoiceDraftPanel({
   }
 
   function stopRecording() {
-    if (iosDevice) {
+    if (fileRecordingAvailable) {
       const recorder = recorderRef.current;
       if (!recorder || recorder.state !== "recording" || recordingPhase !== "listening") return;
       setRecordingPhase("stopping");
@@ -427,15 +434,15 @@ export default function VoiceDraftPanel({
     </div>
 
     <div className="mt-5 flex flex-wrap gap-2">
-      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || supported !== true || recordingPhase === "stopping" || recordingPhase === "preparing" || (iosDevice && !demoConfirmed)} className={`${listening ? "button-primary" : "button-outline"} disabled:cursor-not-allowed disabled:opacity-60`}>
+      <button type="button" onClick={listening ? stopRecording : () => startRecording()} disabled={disabled || supported !== true || recordingPhase === "stopping" || recordingPhase === "preparing" || (fileRecordingAvailable && !demoConfirmed)} className={`${listening ? "button-primary" : "button-outline"} disabled:cursor-not-allowed disabled:opacity-60`}>
         {listening ? "■ 녹음 중지" : recordingPhase === "preparing" ? "마이크 준비 중…" : recordingPhase === "stopping" ? "음성 변환 중…" : transcript ? "● 이어서 녹음" : "● 음성 녹음 시작"}
       </button>
-      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled || (iosDevice && !demoConfirmed)} className="button-outline">다시 녹음</button>}
+      {transcript && !recordingBusy && <button type="button" onClick={() => startRecording(true)} disabled={disabled || (fileRecordingAvailable && !demoConfirmed)} className="button-outline">다시 녹음</button>}
       {(transcript || draft || error || recordingBusy) && <button type="button" onClick={resetVoiceDraft} disabled={disabled} className="button-outline">음성·초안 초기화</button>}
     </div>
     {supported === false && <p className="mt-3 text-xs leading-5 text-amber-800">현재 브라우저에서는 음성 변환을 지원하지 않습니다. 직접 입력은 계속 사용할 수 있습니다.</p>}
-    {iosDevice && <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
-      <p>아이폰에서는 녹음 중지를 누르면 서버에서 문자로 변환합니다. 초기화하면 이전 결과와 진행 중인 변환이 취소됩니다.</p>
+    {fileRecordingAvailable && <div className="mt-3 space-y-2 text-xs leading-5 text-slate-600">
+      <p>녹음 중지를 누르면 서버에서 문자로 변환합니다. 초기화하면 이전 결과와 진행 중인 변환이 취소됩니다.</p>
       <label className="flex items-start gap-2"><input type="checkbox" checked={demoConfirmed} onChange={(event) => setDemoConfirmed(event.target.checked)} disabled={recordingBusy} className="mt-1" />가상 시연 데이터만 녹음하며, 변환을 위해 녹음 파일이 OpenAI에 전송됨을 확인했습니다.</label>
     </div>}
 
