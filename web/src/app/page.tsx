@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageHeader, SectionTitle, StatusBadge } from "@/components/ui";
 import { residents, changes, handovers } from "@/lib/mock/dashboard";
 export default function Home() {
-  return <div className="space-y-8"><PageHeader eyebrow="오늘의 돌봄" title="안녕하세요, 재헌님" description="어르신의 하루를 기록하고, 필요한 변화를 팀과 함께 확인하세요." />
+  return <div className="space-y-8"><PageHeader eyebrow="오늘의 돌봄" title="안녕하세요" description="어르신의 하루를 기록하고, 필요한 변화를 팀과 함께 확인하세요." />
     <div className="grid gap-4 sm:grid-cols-3"><div className="stat-card"><span>담당 어르신</span><strong>{residents.length}<small>명</small></strong><p>오늘 살펴볼 어르신</p></div><div className="stat-card"><span>오늘 기록</span><strong>2<small>건</small></strong><p>입력 및 초안 확인</p></div><div className="stat-card"><span>확인할 인계</span><strong>{handovers.filter(x => x.status !== "완료").length}<small>건</small></strong><p>수신 확인이 필요해요</p></div></div>
     <section className="panel overflow-hidden">
       <div className="panel-heading">
