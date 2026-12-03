@@ -2,7 +2,7 @@
 
 ## 선행 작업과 적용
 
-이 PR은 미병합 선행 작업 #18(PR #61) 위에 쌓은 변경이다. 리뷰 base는 `feat/b1-02-team-auth`이며 #56 → #61 → #19 순서로 main에 반영한다. #61 병합 후 이 PR의 base를 main으로 변경하고 최신 코드의 충돌·빌드를 확인한다. 이 PR에서 F1의 #4 수정/이력 UI는 구현하지 않는다.
+#18(PR #61)과 GitHub 로그인 #69는 main에 병합됐다. 2026-12-03에 최신 main(`b453eb4`)을 반영했고 이 PR의 리뷰 base를 main으로 정리했다. #19의 관찰 수정/이력 변경만 리뷰한다. #64 → #68 → #21 순서로 후속 변경을 반영하며, 이 PR에서 F1 #4 수정/이력 UI는 구현하지 않는다.
 
 F1/DB 관리자는 #18까지 적용된 DB에 `202611250001_observation_revisions.sql`을 먼저 적용한 후 웹을 배포한다. 새 helper가 새 열과 RPC를 사용하므로 순서를 바꾸지 않는다. RPC가 schema cache에 보이지 않으면 SQL Editor에서 `notify pgrst, 'reload schema';` 후 확인한다.
 
