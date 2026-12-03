@@ -52,20 +52,12 @@ export type ObservationInput = {
 
 const columns = "id,author_id,team_id,version,updated_at,updated_by,resident_id,meal_period,meal,water,bowel,walking,urination,pain,skin,sleep,mood,cognition,communication,hygiene,oral_care,medication,activity,emotional_support,created_at";
 
-let authentication: Promise<void> | undefined;
-async function authenticate() {
-  const client = createClient();
-  const { data, error } = await client.auth.getSession();
-  if (error) throw error;
-  if (!data.session) {
-    const { error: signInError } = await client.auth.signInAnonymously();
-    if (signInError) throw signInError;
-  }
-}
 async function ready() {
-  authentication ??= authenticate().finally(() => { authentication = undefined; });
-  await authentication;
-  return createClient();
+  const client = createClient();
+  const { data, error } = await client.auth.getUser();
+  if (error) throw error;
+  if (!data.user || data.user.is_anonymous) throw new Error("GitHub 로그인이 필요합니다.");
+  return client;
 }
 export async function listObservations(teamId?: string) {
   const client = await ready();

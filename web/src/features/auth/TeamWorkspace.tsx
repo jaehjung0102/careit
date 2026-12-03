@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import ObservationForm from "@/features/recording/ObservationForm";
+import GitHubSignInButton from "@/components/GitHubSignInButton";
 import { createClient } from "@/lib/supabase/client";
 import { loadTeamDirectory, type Resident, type TeamMembership } from "@/lib/db/residents";
 
@@ -14,8 +15,6 @@ export default function TeamWorkspace() {
   const [directory, setDirectory] = useState<Directory | null>(null);
   const [teamId, setTeamId] = useState("");
   const [retry, setRetry] = useState(0);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -50,29 +49,13 @@ export default function TeamWorkspace() {
     return () => { active = false; };
   }, [user, retry]);
 
-  async function signIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      const { error } = await createClient().auth.signInWithPassword({ email: email.trim(), password });
-      if (error) throw error;
-      setPassword("");
-    } catch {
-      setError("로그인하지 못했습니다. 계정 정보와 연결 상태를 확인해주세요.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function signOut() {
     setBusy(true);
     setError("");
     try {
-      const { error } = await createClient().auth.signOut({ scope: "local" });
+      const { error } = await createClient().auth.signOut();
       if (error) throw error;
       setDirectory(null);
-      setUser(null);
     } catch {
       setError("로그아웃하지 못했습니다. 다시 시도해주세요.");
     } finally {
@@ -83,20 +66,9 @@ export default function TeamWorkspace() {
   if (user === undefined) return <p role="status">로그인 상태를 확인하고 있습니다.</p>;
 
   if (!user || user.is_anonymous) return <section className="panel mx-auto max-w-lg p-5 sm:p-6">
-    <h2 className="text-lg font-bold">팀 데모 로그인</h2>
-    <p className="mt-2 text-sm leading-6 text-slate-600">관리자가 등록한 개인별 시연 계정으로 로그인해주세요. 가입이나 팀 권한 부여는 이 화면에서 할 수 없습니다.</p>
-    {user?.is_anonymous && <p className="mt-3 text-sm text-amber-900">계정을 전환하면 현재 익명 세션의 개인 기록은 이 팀 화면에서 보이지 않습니다. 기존 기록을 팀으로 옮기거나 삭제하지 않습니다.</p>}
-    <form onSubmit={signIn} className="mt-5 space-y-4">
-      <label className="block text-sm font-semibold">이메일
-        <input type="email" required autoComplete="username" value={email} disabled={busy}
-          onChange={(event) => setEmail(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 p-3" />
-      </label>
-      <label className="block text-sm font-semibold">비밀번호
-        <input type="password" required autoComplete="current-password" value={password} disabled={busy}
-          onChange={(event) => setPassword(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 p-3" />
-      </label>
-      <button type="submit" disabled={busy} className="button-primary disabled:opacity-40">{busy ? "로그인 중…" : "로그인"}</button>
-    </form>
+    <h2 className="text-lg font-bold">팀 기록을 보려면 로그인하세요</h2>
+    <p className="mt-2 text-sm leading-6 text-slate-600">팀에 등록된 GitHub 계정으로 로그인해주세요. 로그인 후 돌봄 기록 화면에서 이곳으로 돌아오면 소속 팀과 어르신을 볼 수 있습니다.</p>
+    <div className="mt-5"><GitHubSignInButton /></div>
     {error && <p role="alert" className="mt-4 text-sm text-amber-900">{error}</p>}
   </section>;
 
