@@ -2,7 +2,7 @@
 
 ## 선행 작업과 적용
 
-#18(PR #61)과 GitHub 로그인 #69는 main에 병합됐다. 2026-12-03에 최신 main(`b453eb4`)을 반영했고 이 PR의 리뷰 base를 main으로 정리했다. #19의 관찰 수정/이력 변경만 리뷰한다. #64 → #68 → #21 순서로 후속 변경을 반영하며, 이 PR에서 F1 #4 수정/이력 UI는 구현하지 않는다.
+#18(PR #61)과 GitHub 로그인 #69는 main에 병합됐다. 2026-12-03에 최신 main(`b453eb4`)을 반영했고 이 PR의 리뷰 base를 main으로 정리했다. #64 → #68 → #21 순서로 후속 변경을 반영한다. 이 PR에는 F1 #4의 수정·이력 화면 연결도 포함한다.
 
 F1/DB 관리자는 #18까지 적용된 DB에 `202611250001_observation_revisions.sql`을 먼저 적용한 후 웹을 배포한다. 새 helper가 새 열과 RPC를 사용하므로 순서를 바꾸지 않는다. RPC가 schema cache에 보이지 않으면 SQL Editor에서 `notify pgrst, 'reload schema';` 후 확인한다.
 
@@ -51,7 +51,7 @@ const history = await listObservationRevisions(saved.id);
 
 RPC는 고정 search_path를 사용하고 내부 함수를 클라이언트에 공개하지 않는다. 같은 actor/request 잠금과 관찰 행 잠금으로 재시도·버전 검사를 직렬화하며, 실제 수정과 이력 저장은 같은 DB transaction이다. 실패한 수정은 행·이력을 남기지 않는다. DB 관리자/service_role의 권한 자체를 제한하는 기능은 아니다.
 
-## 오류와 화면에 필요한 추가 변경
+## 오류와 화면 연결
 
 아래는 RPC가 직접 발생시키는 오류다. Supabase Auth 만료·REST 권한 오류·네트워크 오류는 다른 code로 올 수 있으므로 별도로 처리한다. Supabase 오류의 code/message를 F1 #4에서 구분한다. 입력은 유지하고 성공 응답 후에만 저장 완료를 표시한다.
 
@@ -64,7 +64,7 @@ RPC는 고정 search_path를 사용하고 내부 함수를 클라이언트에 �
 | PT422 | VALIDATION_ERROR | 필수값·enum·허용 필드 확인 |
 | PT401 | UNAUTHENTICATED | 세션 확인/로그인 |
 
-현재 ObservationForm의 catch-all 문구는 위 오류를 구별하지 않는다. F1은 #4에서 수정 진입/확인·변경 patch·요청 UUID 유지·버전 충돌·이력 표시를 이 helper에 연결해야 한다. actor_id는 실제 Auth UUID이며 표시 이름을 임의로 생성하지 않는다. 사용자 이름 표시가 필요하면 검증된 팀 사용자 디렉터리를 별도로 연결한다.
+ObservationForm은 생성 실패의 원인을 구분해 입력을 유지한다. 결과가 불명확한 생성은 입력을 잠그고 같은 요청 ID·같은 내용으로만 재시도하거나 서버에서 해당 기록을 확인한다. 수정 화면은 원작성자 또는 같은 팀 관리자에게만 버튼을 표시하고, 변경한 항목만 patch로 보낸다. 결과가 불명확한 수정은 같은 요청 ID·버전·patch로 재시도한다. 버전 충돌은 최신 기록을 다시 불러온 뒤 현재 선택과 비교하고 재확인을 요구하며 자동 덮어쓰지 않는다. 이력에는 서버 기록 시각과 실제 Auth UUID를 표시하고, 이름을 임의로 생성하지 않는다. 사용자 이름 표시가 필요하면 검증된 팀 사용자 디렉터리를 별도로 연결한다.
 
 V3의 실관찰 시각, nullable 부분 입력, 수분 정량/집계 구간, AI 승인 원문·확인 snapshot은 현재 17항목 수정 DTO에 넣지 않는다. 이번 snapshot은 DB에 실제 저장된 기존 17항목의 버전별 보존이다. 전체 V3 저장은 F1/B2와 필드·확인 UI를 맞춘 별도 migration/연결이 필요하며 과거 기록에 추정값을 채우지 않는다.
 
@@ -77,7 +77,7 @@ V3의 실관찰 시각, nullable 부분 입력, 수분 정량/집계 구간, AI 
 - helper의 RPC 인자·오류 전달·이력 정렬 assert, lint, 기본 production build 통과.
 - 격리 PostgREST 16 + PostgreSQL 17과 서명된 fixture JWT로 단일 객체 응답, 생성/수정 재시도, payload/버전 충돌 HTTP 409, 이력 조회, 무인증 HTTP 401까지 확인했다. 실제 hosted Supabase Auth와는 구분한다.
 - 다른 프로젝트가 기본 포트를 사용하므로 해당 프로젝트는 건드리지 않고 호스트 포트/외부 네트워크 없는 별도 임시 DB로 검증했다.
-- hosted/Production migration·RPC 호출, F1 수정/이력 화면, 모바일 실기기 연동은 미검증이다. F1은 DB 적용→Preview 새로고침→생성/수정/재시도/계정별 권한을 확인하고, 실제 폰에서는 수정 입력·저장 후 새로고침·충돌 안내·이력 스크롤을 확인한다.
+- hosted/Production migration·RPC 호출과 모바일 실기기 연동은 미검증이다. 수정/이력 화면의 lint·TypeScript·webpack 배포 빌드는 통과했지만 실제 hosted 저장은 아직 검사하지 않았다. F1은 DB 적용→Preview 새로고침→생성/수정/재시도/계정별 권한을 확인하고, 실제 폰에서는 수정 입력·저장 후 새로고침·충돌 안내·이력 스크롤을 확인한다.
 
 반복 SQL 검사는 seed가 있는 폐기 가능한 개발 DB에서 실행한다. fixture는 rollback한다.
 

@@ -91,12 +91,12 @@ export default function TeamWorkspace() {
               {directory.memberships.map((item) => <option key={item.team_id} value={item.team_id}>{item.teams.name}</option>)}
             </select>
           </label>
-          <p className="mt-2 text-sm text-slate-600">{membership?.role === "admin" ? "관리자" : "돌봄 담당자"} · 같은 팀의 관찰 기록을 공유합니다. 수정·삭제 권한은 아직 제공하지 않습니다.</p>
+          <p className="mt-2 text-sm text-slate-600">{membership?.role === "admin" ? "관리자" : "돌봄 담당자"} · 같은 팀의 관찰 기록을 공유합니다. 원작성자와 팀 관리자는 기록을 수정할 수 있습니다.</p>
           {residents.length === 0 && <p className="mt-4 text-sm">등록된 어르신이 없습니다. 관리자에게 등록을 요청해주세요.</p>}
         </div>}
     </section>
     {directory?.userId === user.id && membership && residents.length > 0 && <div inert={busy}>
-      <ObservationForm key={`${user.id}:${teamId}`} residents={residents} teamId={teamId} />
+      <ObservationForm key={`${user.id}:${teamId}`} residents={residents} teamId={teamId} teamRole={membership.role} />
     </div>}
   </div>;
 }
