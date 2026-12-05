@@ -5,7 +5,8 @@ import { flushSync } from "react-dom";
 import { SectionTitle, StatusBadge } from "@/components/ui";
 import {
   CSV_COLUMNS, DEFAULT_FILTER, REFLECTION_LABEL, countByStatus, describeFilter, exportCells, exportFileName,
-  filterProblem, filterRecords, kstShort, kstStamp, reflectionKey, reflectionTone, toCsv,
+  MISSING_DIRECTORY, MISSING_TIME, filterProblem, filterRecords, kstShort, kstStamp, missingObservedCount, reflectionKey,
+  reflectionTone, residentLabel, toCsv,
   type ExportFilter, type ExportRecord, type StatusFilter,
 } from "./operationsContract";
 
@@ -24,12 +25,13 @@ export function OperationsExport({ records, isMock }: { records: readonly Export
   const rows = useMemo(() => filterRecords(records, filter), [records, filter]);
   const counts = countByStatus(rows);
   const problem = filterProblem(filter);
+  const missingObserved = problem ? 0 : missingObservedCount(records, filter);
   const residents = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const r of records) if (!seen.has(r.resident_id)) seen.set(r.resident_id, `${r.resident_name} · ${r.room}`);
+    for (const r of records) if (!seen.has(r.resident_id)) seen.set(r.resident_id, `${r.resident_name ?? MISSING_DIRECTORY} · ${r.room ?? MISSING_DIRECTORY}`);
     return [...seen];
   }, [records]);
-  const residentName = records.find((r) => r.resident_id === filter.residentId)?.resident_name;
+  const residentName = records.find((r) => r.resident_id === filter.residentId)?.resident_name ?? undefined;
   const conditions = describeFilter(filter, residentName);
   const set = <K extends keyof ExportFilter>(key: K, value: ExportFilter[K]) => setFilter((f) => ({ ...f, [key]: value }));
   const isDefault = JSON.stringify(filter) === JSON.stringify(DEFAULT_FILTER);
@@ -102,6 +104,11 @@ export function OperationsExport({ records, isMock }: { records: readonly Export
         </p>
 
         {problem && <p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{problem}</p>}
+        {missingObserved > 0 && (
+          <p className="rounded-xl bg-slate-50 p-3 text-xs leading-5 text-slate-600">
+            관찰 시각이 저장되지 않은 기록 {missingObserved}건은 기간 조건에 맞는지 알 수 없어 빠졌어요. 기간을 비우면 함께 내보낼 수 있어요.
+          </p>
+        )}
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
           <p className="text-sm text-slate-700" aria-live="polite">
@@ -146,12 +153,14 @@ function RecordRow({ r }: { r: ExportRecord }) {
     <li className="rounded-2xl border border-slate-100 p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <strong className="break-keep text-sm text-slate-900">{r.resident_name} 어르신 · {r.room}</strong>
-          <p className="mt-0.5 text-xs text-slate-500">관찰 {kstShort(r.observed_at)} · 저장 {kstShort(r.created_at)}</p>
+          <strong className="break-keep text-sm text-slate-900">{residentLabel(r)}</strong>
+          <p className="mt-0.5 text-xs text-slate-500">관찰 {kstShort(r.observed_at) || MISSING_TIME} · 저장 {kstShort(r.created_at)}</p>
         </div>
         <StatusBadge tone={reflectionTone(r.reflection_status)}>{REFLECTION_LABEL[key]}</StatusBadge>
       </div>
-      <p className="mt-3 text-sm leading-6 text-slate-700">{r.approved_text}</p>
+      <p className={`mt-3 text-sm leading-6 ${r.approved_text === null ? "text-slate-400" : "text-slate-700"}`}>
+        {r.approved_text ?? "승인 문장이 저장되지 않은 기록이에요."}
+      </p>
       <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
         <div><dt className="inline">끼니 </dt><dd className="inline font-bold text-slate-700">{r.meal_period ?? "기록 없음"}</dd></div>
         <div><dt className="inline">식사 </dt><dd className="inline font-bold text-slate-700">{r.meal ?? "기록 없음"}</dd></div>

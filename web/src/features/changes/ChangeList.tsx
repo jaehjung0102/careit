@@ -21,7 +21,7 @@ export function ChangeList({ views }: { views: Record<Preview, ChangeView> }) {
       <div className="space-y-3 px-5 pb-4 pt-[22px] sm:px-6">
         <SectionTitle title="확인할 변화" subtitle="이전 7일 같은 조건의 기록과 비교한 결과와 근거입니다." />
         <p className="rounded-xl bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
-          예시 데이터(mock)로 만든 화면입니다. 실제 기록과 연결되지 않았어요.
+          예시 데이터(mock)로 만든 화면입니다. 실제 기록과 연결되지 않았어요. 어르신별 최신 기록 목록과 전체 기간 조회가 연결되면 실제 비교로 바뀌어요.
         </p>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="예시 화면 선택">
           {PREVIEWS.map((p) => (
