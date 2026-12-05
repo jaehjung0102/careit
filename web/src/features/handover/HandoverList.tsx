@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { SectionTitle, StatusBadge } from "@/components/ui";
 import { countByStatus, countOpenHandovers, countOverdue, toHandoverItem, type HandoverStatus } from "./handoverData";
+import { HandoverConnection } from "./HandoverConnection";
 import { HandoverDemoBar } from "./HandoverDemoBar";
 import { useHandoverStore } from "./handoverStore";
 
@@ -29,6 +30,7 @@ export function HandoverBoard() {
 
   return (
     <div className="space-y-5">
+      <HandoverConnection />
       <HandoverDemoBar />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
