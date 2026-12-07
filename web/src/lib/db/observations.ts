@@ -67,6 +67,12 @@ export async function listObservations(teamId?: string) {
   if (error) throw error;
   return data as Observation[];
 }
+export async function getObservation(id: string) {
+  const client = await ready();
+  const { data, error } = await client.from("observations").select(columns).eq("id", id).single();
+  if (error) throw error;
+  return data as Observation;
+}
 export async function saveObservation(input: ObservationInput) {
   const client = await ready();
   const { data, error } = await client.rpc("create_observation", { p_input: input }).single<Observation>();
