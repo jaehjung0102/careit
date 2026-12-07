@@ -1,0 +1,64 @@
+{
+  "checked_at": "2026-12-07T00:41:12.859916+00:00",
+  "base_url": "https://careit-eight.vercel.app",
+  "deployment_commit": "not independently verified",
+  "read_only": true,
+  "results": [
+    {
+      "method": "GET",
+      "path": "/api/handovers",
+      "authorization": "none",
+      "status": 401,
+      "error_code": "UNAUTHENTICATED"
+    },
+    {
+      "method": "GET",
+      "path": "/api/handovers",
+      "authorization": "invalid test bearer",
+      "status": 503,
+      "error_code": "DEPENDENCY_NOT_READY"
+    },
+    {
+      "method": "GET",
+      "path": "/api/handovers/00000000-0000-4000-8000-000000000001",
+      "authorization": "none",
+      "status": 405,
+      "error_code": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/handovers/00000000-0000-4000-8000-000000000001",
+      "authorization": "invalid test bearer",
+      "status": 405,
+      "error_code": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/changes?resident_id=resident-1&current_observation_id=00000000-0000-4000-8000-000000000001",
+      "authorization": "none",
+      "status": 401,
+      "error_code": "UNAUTHENTICATED"
+    },
+    {
+      "method": "GET",
+      "path": "/api/changes?resident_id=resident-1&current_observation_id=00000000-0000-4000-8000-000000000001",
+      "authorization": "invalid test bearer",
+      "status": 503,
+      "error_code": "DEPENDENCY_NOT_READY"
+    },
+    {
+      "method": "GET",
+      "path": "/api/operations/summary",
+      "authorization": "none",
+      "status": 401,
+      "error_code": "UNAUTHENTICATED"
+    },
+    {
+      "method": "GET",
+      "path": "/api/operations/summary",
+      "authorization": "invalid test bearer",
+      "status": 503,
+      "error_code": "DEPENDENCY_NOT_READY"
+    }
+  ]
+}
