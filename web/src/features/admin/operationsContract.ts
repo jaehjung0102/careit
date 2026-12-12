@@ -1,6 +1,6 @@
 // F2-05 운영 현황·내보내기 화면의 계약과 순수 함수.
 // 집계는 #29(GET /api/operations/summary) 응답 형식을 그대로 쓴다.
-// 내보내기 행은 #21(B1-05, PR #71) ObservationExportRow의 화면용 부분집합이다. #71 merge 후 실제 조회·공유 표로 교체한다.
+// 내보내기 행은 #21(B1-05) ObservationExportRow의 화면용 부분집합이다. 실제 기록의 CSV·PDF는 exportData.ts를 거쳐 공유 표(createExportTable)로 만든다.
 // 현재 DB에는 관찰 시각·승인 문장이 없어 null이고, 이름·호실도 권한에 따라 null일 수 있다.
 
 export type ReflectionStatus = "pending" | "reflected" | null;
@@ -26,7 +26,7 @@ export type ExportRecord = {
   version: number;
   observed_at: string | null;
   created_at: string;
-  meal_period: "아침" | "점심" | "저녁" | null;
+  meal_period: string | null;
   meal: string | null;
   water: string | null;
   approved_text: string | null;
