@@ -4,6 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 import argparse
 import json
+import os
 import subprocess
 import time
 import uuid
@@ -21,7 +22,9 @@ def run(args, text=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output-dir', type=Path, required=True, help='Directory for fictional CSV and sanitized evidence')
-    output = parser.parse_args().output_dir.resolve()
+    parser.add_argument('--restore-check', action='store_true', help='Dump public/auth and restore only into a new disposable container')
+    options = parser.parse_args()
+    output = options.output_dir.resolve()
     output.mkdir(parents=True, exist_ok=True)
     compiler = ROOT / 'web/node_modules/typescript/bin/tsc'
     if not compiler.exists():
@@ -48,12 +51,12 @@ def main():
         run(args + [image])
         started.append(name)
 
-    def sql(statement):
-        return run(['docker', 'exec', '-i', db, 'psql', '-X', '-U', 'supabase_admin',
+    def sql(statement, via=None):
+        return run(['docker', 'exec', '-i', via or db, 'psql', '-X', '-U', 'supabase_admin',
                     '-d', 'postgres', '-At', '-v', 'ON_ERROR_STOP=1'], statement)
 
-    def http(port, path, payload=None, token=None, single=False, method='POST'):
-        args = ['docker', 'exec', db, 'curl', '-sS', '-w', '\n%{http_code}',
+    def http(port, path, payload=None, token=None, single=False, method='POST', via=None):
+        args = ['docker', 'exec', via or db, 'curl', '-sS', '-w', '\n%{http_code}',
                 '-X', method, f'http://127.0.0.1:{port}/' + path, '-H', 'Content-Type: application/json']
         if token:
             args += ['-H', 'Authorization: Bearer ' + token]
@@ -68,13 +71,13 @@ def main():
     def rpc(name, payload, session=None, single=False):
         return http(3000, 'rpc/' + name, payload, session['access_token'] if session else None, single)
 
-    def ready(name, port=None):
+    def ready(name, port=None, via=None):
         deadline = time.monotonic() + 40
         while time.monotonic() < deadline:
             state = run(['docker', 'inspect', '--format', '{{.State.Running}}', name])
             if state != 'true':
                 raise RuntimeError('Disposable service failed to start: ' + name)
-            args = ['docker', 'exec', db]
+            args = ['docker', 'exec', via or (db if port else name)]
             args += ['curl', '-sf', f'http://127.0.0.1:{port}/' + ('health' if port == 9999 else '')] if port else ['pg_isready', '-h', '127.0.0.1', '-U', 'supabase_admin']
             if subprocess.run(args, capture_output=True).returncode == 0:
                 return
@@ -86,7 +89,7 @@ def main():
         ready(db)
         # Do not inject the SQL-test auth stubs: GoTrue owns and migrates its real schema.
         sql(f"alter role supabase_auth_admin password '{db_password}';")
-        start(auth, 'public.ecr.aws/supabase/gotrue:v2.198.0', {
+        auth_env = {
             'GOTRUE_API_HOST': '0.0.0.0', 'GOTRUE_API_PORT': '9999',
             'API_EXTERNAL_URL': 'http://127.0.0.1:9999', 'GOTRUE_SITE_URL': 'http://127.0.0.1:3000',
             'GOTRUE_DB_DRIVER': 'postgres',
@@ -94,17 +97,19 @@ def main():
             'GOTRUE_JWT_SECRET': secret, 'GOTRUE_JWT_EXP': '3600', 'GOTRUE_JWT_AUD': 'authenticated',
             'GOTRUE_JWT_DEFAULT_GROUP_NAME': 'authenticated', 'GOTRUE_EXTERNAL_EMAIL_ENABLED': 'true',
             'GOTRUE_MAILER_AUTOCONFIRM': 'true', 'GOTRUE_DISABLE_SIGNUP': 'false',
-        }, 'container:' + db)
+        }
+        start(auth, 'public.ecr.aws/supabase/gotrue:v2.198.0', auth_env, 'container:' + db)
         ready(auth, 9999)
         sql('grant usage on schema auth, public to anon, authenticated; grant execute on function auth.uid(),auth.jwt() to anon,authenticated;')
         for migration in sorted((ROOT / 'supabase/migrations').glob('*.sql')):
             sql(migration.read_text())
         sql((ROOT / 'supabase/seed.sql').read_text())
         sql(f"create role careit22_rpc login noinherit password '{db_password}'; grant anon,authenticated to careit22_rpc;")
-        start(rest, 'public.ecr.aws/supabase/postgrest:v16.5', {
+        rest_env = {
             'PGRST_DB_URI': f'postgres://careit22_rpc:{db_password}@127.0.0.1:5432/postgres',
             'PGRST_DB_SCHEMAS': 'public', 'PGRST_DB_ANON_ROLE': 'anon', 'PGRST_JWT_SECRET': secret,
-        }, 'container:' + db)
+        }
+        start(rest, 'public.ecr.aws/supabase/postgrest:v16.5', rest_env, 'container:' + db)
         ready(rest, 3000)
         users = {}
         for role in ['author', 'admin', 'peer', 'outsider']:
@@ -182,6 +187,38 @@ assert.ok(table.rows[0].includes('반영 완료')); assert.equal(table.rows[0][5
 fs.writeFileSync(process.argv[4],exportTableCsv(table),'utf8');
 """)
         check((output / 'fictional-records.csv').read_bytes().startswith(b'\xef\xbb\xbf'), 'real RPC snapshot exports all 17 fields and stored state to UTF-8 BOM CSV')
+        if options.restore_check:
+            archive = output / f'fictional-backup-{suffix}.dump'
+            with os.fdopen(os.open(archive, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'wb') as handle:
+                dump = subprocess.run(['docker','exec',db,'pg_dump','-U','supabase_admin','-d','postgres',
+                    '-Fc','--schema=public','--schema=auth'], stdout=handle, stderr=subprocess.PIPE)
+            check(dump.returncode == 0 and archive.stat().st_size > 0 and archive.stat().st_mode & 0o777 == 0o600,
+                  'backup archive created privately from fictional public/auth schemas')
+            restored_db, restored_auth, restored_rest = [f'careit24-{service}-{suffix}' for service in ['db','auth','rest']]
+            start(restored_db, 'public.ecr.aws/supabase/postgres:17.12.0.000', {'POSTGRES_PASSWORD': db_password}, 'none')
+            ready(restored_db)
+            # Destructive clean is limited to this just-created target; no external target is accepted.
+            with archive.open('rb') as handle:
+                restored = subprocess.run(['docker','exec','-i',restored_db,'pg_restore','-U','supabase_admin',
+                    '-d','postgres','--clean','--if-exists','--exit-on-error'], stdin=handle, capture_output=True)
+            check(restored.returncode == 0, 'archive restored into new disposable target with ownership and ACLs')
+            for table in ['teams','residents','team_memberships','observations','observation_revisions',
+                          'observation_reflections','observation_reflection_events']:
+                query = f"select coalesce(jsonb_agg(to_jsonb(t) order by to_jsonb(t)::text),'[]') from public.{table} t;"
+                check(sql(query) == sql(query, restored_db), 'restored rows match source: ' + table)
+            sql(f"alter role supabase_auth_admin password '{db_password}'; create role careit22_rpc login noinherit password '{db_password}'; grant anon,authenticated to careit22_rpc;", restored_db)
+            start(restored_auth, 'public.ecr.aws/supabase/gotrue:v2.198.0', auth_env, 'container:' + restored_db)
+            ready(restored_auth, 9999, restored_db)
+            start(restored_rest, 'public.ecr.aws/supabase/postgrest:v16.5', rest_env, 'container:' + restored_db)
+            ready(restored_rest, 3000, restored_db)
+            code, identity = http(9999, 'user', token=author['access_token'], method='GET', via=restored_db)
+            check(code == 200 and identity['id'] == author['user']['id'], 'restored Auth recognizes original identity/session')
+            code, login = http(9999, 'token?grant_type=password', {'email': author['user']['email'], 'password': password}, via=restored_db)
+            check(code == 200 and login['user']['id'] == author['user']['id'], 'restored Auth password login succeeds')
+            code, restored_snapshot = http(3000, 'rpc/prepare_observation_export', selection, login['access_token'], via=restored_db)
+            check(code == 200 and restored_snapshot['data'] == snapshot['data'], 'restored authenticated export retains values/history/status')
+            code, hidden = http(3000, 'rpc/list_observation_export_data', {}, outsider['access_token'], via=restored_db)
+            check(code == 200 and hidden['data'] == [], 'restored ACL and RLS still deny unassigned user')
         status, renewed = http(9999, 'token?grant_type=password', {'email': author['user']['email'], 'password': password})
         status2, reread = rpc('prepare_observation_export', selection, renewed)
         check(status == 200 and status2 == 200 and reread['data'] == snapshot['data'], 'new Auth session re-reads identical saved values/status')
@@ -197,7 +234,7 @@ fs.writeFileSync(process.argv[4],exportTableCsv(table),'utf8');
         check(status == 200 and private_page['data'][0]['current_observation_id'] == private_id, 'membership revocation preserves private scope')
         report = {'passed_checks': passed, 'count': len(passed), 'services': {'postgres': '17.12.0.000', 'auth': '2.198.0', 'postgrest': '16.5'},
                   'auth_method': 'real disposable email/password Auth sessions, not GitHub OAuth',
-                  'data': 'fictional', 'hosted_or_production_access': False,
+                  'data': 'fictional', 'hosted_or_production_access': False, 'restore_rehearsal': options.restore_check,
                   'not_verified': ['GitHub OAuth', 'hosted/Production', 'browser UI/real devices', 'PDF/print', 'unconnected V3/comparison/handover repositories']}
         (output / 'integration-results.json').write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n')
         print(f'Wrote sanitized results and fictional CSV to {output}', flush=True)
