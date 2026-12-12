@@ -203,7 +203,12 @@ function RecordRow({ r, live }: { r: ExportRecord; live?: LiveExport }) {
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <strong className="break-keep text-sm text-slate-900">{residentLabel(r)}</strong>
-          <p className="mt-0.5 text-xs text-slate-500">관찰 {kstShort(r.observed_at) || MISSING_TIME} · 저장 {kstShort(r.created_at)}</p>
+          {/* 좁은 화면에서도 "11/24 23:59"처럼 날짜와 시각이 갈라지지 않게 항목 단위로만 줄바꿈한다(#15). */}
+          <p className="mt-0.5 text-xs text-slate-500">
+            <span className="whitespace-nowrap">관찰 {kstShort(r.observed_at) || MISSING_TIME}</span>
+            {" · "}
+            <span className="whitespace-nowrap">저장 {kstShort(r.created_at)}</span>
+          </p>
         </div>
         <StatusBadge tone={reflectionTone(r.reflection_status)}>{REFLECTION_LABEL[key]}</StatusBadge>
       </div>
