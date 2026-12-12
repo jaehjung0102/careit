@@ -1,6 +1,7 @@
 // F2-05 운영 현황·내보내기 화면의 계약과 순수 함수.
 // 집계는 #29(GET /api/operations/summary) 응답 형식을 그대로 쓴다.
-// 내보내기 행은 #21(B1-05) 출력 데이터가 확정되기 전의 mock 형식이며, #14에서 실제 데이터로 교체한다.
+// 내보내기 행은 #21(B1-05) ObservationExportRow의 화면용 부분집합이다. 실제 기록의 CSV·PDF는 exportData.ts를 거쳐 공유 표(createExportTable)로 만든다.
+// 현재 DB에는 관찰 시각·승인 문장이 없어 null이고, 이름·호실도 권한에 따라 null일 수 있다.
 
 export type ReflectionStatus = "pending" | "reflected" | null;
 
@@ -14,21 +15,23 @@ export type OperationsSummaryResponse = {
     saved_today: number;
     evaluated_at: string;
   };
-  meta: { contract_version: string; data_source: "mock" | "live" };
+  meta: { contract_version: string; data_source: "mock" | "database" };
 };
 
 export type ExportRecord = {
   id: string;
   resident_id: string;
-  resident_name: string;
-  room: string;
-  observed_at: string;
+  resident_name: string | null;
+  room: string | null;
+  version: number;
+  observed_at: string | null;
   created_at: string;
-  meal_period: "아침" | "점심" | "저녁" | null;
+  meal_period: string | null;
   meal: string | null;
   water: string | null;
-  approved_text: string;
+  approved_text: string | null;
   reflection_status: ReflectionStatus;
+  reflection_revision: number;
   reflected_at: string | null;
 };
 
@@ -68,8 +71,20 @@ export function kstStamp(iso: string | null): string {
   return `${s.slice(0, 10)} ${s.slice(11, 16)}`;
 }
 
-export function kstDay(iso: string): string {
+export function kstDay(iso: string | null): string {
   return kstStamp(iso).slice(0, 10);
+}
+
+export const MISSING_TIME = "미저장";
+export const MISSING_DIRECTORY = "미등록";
+
+export const residentLabel = (r: Pick<ExportRecord, "resident_name" | "room">) =>
+  `${r.resident_name ?? MISSING_DIRECTORY} 어르신 · ${r.room ?? MISSING_DIRECTORY}`;
+
+// 기간 조건이 있을 때 관찰 시각이 없는 기록은 저장일로 대신하지 않고 빼고, 몇 건인지 따로 알린다.
+export function missingObservedCount(rows: readonly ExportRecord[], filter: ExportFilter): number {
+  if (!filter.from && !filter.to) return 0;
+  return filterRecords(rows, { ...filter, from: "", to: "" }).filter((r) => r.observed_at === null).length;
 }
 
 // "M/D HH:MM" 화면 표시용
@@ -88,14 +103,18 @@ export function filterRecords(rows: readonly ExportRecord[], filter: ExportFilte
   if (filterProblem(filter)) return [];
   return rows
     .filter((r) => {
-      const day = kstDay(r.observed_at);
-      if (filter.from && day < filter.from) return false;
-      if (filter.to && day > filter.to) return false;
+      if (filter.from || filter.to) {
+        if (r.observed_at === null) return false;
+        const day = kstDay(r.observed_at);
+        if (filter.from && day < filter.from) return false;
+        if (filter.to && day > filter.to) return false;
+      }
       if (filter.residentId !== "all" && r.resident_id !== filter.residentId) return false;
       if (filter.status !== "all" && reflectionKey(r.reflection_status) !== filter.status) return false;
       return true;
     })
-    .sort((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at));
+    // 관찰 시각 순, 없으면 저장 시각으로 정렬만 한다(필터에는 쓰지 않음).
+    .sort((a, b) => Date.parse(a.observed_at ?? a.created_at) - Date.parse(b.observed_at ?? b.created_at));
 }
 
 export function countByStatus(rows: readonly ExportRecord[]): Record<Exclude<StatusFilter, "all">, number> {
@@ -118,8 +137,8 @@ const EMPTY = "기록 없음";
 
 export function exportCells(r: ExportRecord): string[] {
   return [
-    r.id, r.resident_name, r.room, kstStamp(r.observed_at), kstStamp(r.created_at),
-    r.meal_period ?? EMPTY, r.meal ?? EMPTY, r.water ?? EMPTY, r.approved_text,
+    r.id, r.resident_name ?? MISSING_DIRECTORY, r.room ?? MISSING_DIRECTORY, kstStamp(r.observed_at) || MISSING_TIME, kstStamp(r.created_at),
+    r.meal_period ?? EMPTY, r.meal ?? EMPTY, r.water ?? EMPTY, r.approved_text ?? MISSING_TIME,
     REFLECTION_LABEL[reflectionKey(r.reflection_status)], kstStamp(r.reflected_at),
   ];
 }
