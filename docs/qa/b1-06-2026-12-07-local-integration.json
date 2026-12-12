@@ -1,0 +1,50 @@
+{
+  "passed_checks": [
+    "real Auth signup: author",
+    "real Auth signup: admin",
+    "real Auth signup: peer",
+    "real Auth signup: outsider",
+    "wrong Auth password rejected",
+    "unauthenticated Auth user request rejected",
+    "Auth validates issued user token",
+    "unauthenticated DB RPC rejected",
+    "invalid JWT rejected before DB access",
+    "private record stored through authenticated HTTP",
+    "eight create retries leave one observation",
+    "peer sees shared record but not author private record",
+    "unassigned user cannot read either scope",
+    "peer cannot edit another author",
+    "eight edit retries leave one edit/version",
+    "stale edit cannot overwrite saved version",
+    "admin edit preserves original author",
+    "fresh history read retains original and edited values",
+    "latest list respects scope and does not invent comparison readiness",
+    "prepared snapshot matches persisted values and pending status",
+    "read permission does not grant reflection mutation",
+    "eight status retries leave one reflection event",
+    "stale export rejected instead of printing old state",
+    "fresh export contains confirmed stored status",
+    "real RPC snapshot exports all 17 fields and stored state to UTF-8 BOM CSV",
+    "new Auth session re-reads identical saved values/status",
+    "real Auth refresh succeeds",
+    "logout revokes refresh session (not a claim of instant JWT revocation)",
+    "membership revocation removes access to own shared export",
+    "membership revocation preserves private scope"
+  ],
+  "count": 30,
+  "services": {
+    "postgres": "17.12.0.000",
+    "auth": "2.198.0",
+    "postgrest": "16.5"
+  },
+  "auth_method": "real disposable email/password Auth sessions, not GitHub OAuth",
+  "data": "fictional",
+  "hosted_or_production_access": false,
+  "not_verified": [
+    "GitHub OAuth",
+    "hosted/Production",
+    "browser UI/real devices",
+    "PDF/print",
+    "unconnected V3/comparison/handover repositories"
+  ]
+}
