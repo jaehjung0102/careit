@@ -1,4 +1,4 @@
-"""Run database regressions (#20/#21) in an isolated disposable DB; requires Docker, no Supabase account."""
+"""Run database regressions (#20–#22) in an isolated disposable DB; requires Docker, no Supabase account."""
 from pathlib import Path
 import json
 import subprocess
@@ -55,17 +55,17 @@ def main():
         for migration in sorted((ROOT / 'supabase/migrations').glob('*.sql')):
             run(psql, migration.read_text())
         run(psql, (ROOT / 'supabase/seed.sql').read_text())
-        for test in ['team_resident_foundation', 'team_observations', 'observation_revisions', 'comparison_fixtures', 'observation_exports']:
+        for test in ['team_resident_foundation', 'team_observations', 'observation_revisions', 'comparison_fixtures', 'observation_exports', 'latest_visible_observations']:
             args = psql
             if test == 'comparison_fixtures':
                 args = psql + ['-v', 'fixture_json=' + fixture_path.read_text()]
             run(args, (ROOT / f'supabase/tests/{test}.sql').read_text())
             print(f'PASS {test}', flush=True)
         run(psql, """do $$ begin
-          assert not exists (select 1 from auth.users where id::text like any (array['20000000-%','21000000-%']));
-          assert not exists (select 1 from public.teams where id::text like any (array['20000000-%','21000000-%']));
-          assert not exists (select 1 from public.observations where id::text like any (array['20000000-%','21000000-%']));
-          assert not exists (select 1 from public.observation_revisions where observation_id::text like any (array['20000000-%','21000000-%']));
+          assert not exists (select 1 from auth.users where id::text like any (array['20000000-%','21000000-%','22000000-%']));
+          assert not exists (select 1 from public.teams where id::text like any (array['20000000-%','21000000-%','22000000-%']));
+          assert not exists (select 1 from public.observations where id::text like any (array['20000000-%','21000000-%','22000000-%']));
+          assert not exists (select 1 from public.observation_revisions where observation_id::text like any (array['20000000-%','21000000-%','22000000-%']));
           assert not exists (select 1 from public.observation_reflections where observation_id::text like '21000000-%');
           assert not exists (select 1 from public.observation_reflection_events where observation_id::text like '21000000-%');
         end $$;""")
