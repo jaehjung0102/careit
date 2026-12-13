@@ -7,9 +7,12 @@ import { SectionTitle } from "@/components/ui";
 import { getObservation, listObservations, saveObservation, type Observation, type ObservationInput } from "@/lib/db/observations";
 import { observationFieldCount, observationFields, observationGroups, type ObservationFieldId } from "./observationFields";
 import ObservationRevisionPanel from "./ObservationRevisionPanel";
+import ApprovedDraftRecord from "./ApprovedDraftRecord";
 import VoiceDraftPanel from "./VoiceDraftPanel";
 import { isVoiceReviewComplete } from "./voiceRecordingState.mjs";
 import { useAuthUser } from "@/lib/supabase/useAuthUser";
+import { createClient } from "@/lib/supabase/client";
+import type { DraftInput } from "@/lib/ai/drafts/input";
 
 type Answers = Partial<Record<ObservationFieldId, string>>;
 
@@ -36,6 +39,8 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
   const [voiceResetToken, setVoiceResetToken] = useState(0);
   const [voiceReview, setVoiceReview] = useState({ required: false, approved: false, busy: false });
   const [pendingCreate, setPendingCreate] = useState<ObservationInput | null>(null);
+  const [approvedDraft, setApprovedDraft] = useState<{ input: DraftInput; approved_text: string } | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<{ id: string; input: DraftInput; approved_text: string } | null>(null);
   const [createConflict, setCreateConflict] = useState(false);
   const requestId = useRef<string | null>(null);
   const inFlight = useRef(false);
@@ -43,10 +48,6 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
   const selectedCount = observationFields.filter((field) => answers[field.id]).length;
   const complete = selectedCount === observationFieldCount;
   const voiceReviewComplete = isVoiceReviewComplete(voiceReview);
-  const selectedSummary = observationFields
-    .filter((field) => answers[field.id])
-    .map((field) => `${field.title} ${answers[field.id]}`)
-    .join(", ");
 
   async function reload() {
     setLoading(true);
@@ -75,10 +76,11 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
   }, [teamId]);
 
   function invalidate() {
-    if (pendingCreate) return;
+    if (pendingCreate || pendingApproval) return;
     setConfirmed(false);
     setMessage("");
     requestId.current = null;
+    setApprovedDraft(null);
     setInputVersion((previous) => previous + 1);
     setVoiceReview((previous) => previous.required ? { ...previous, approved: false } : previous);
   }
@@ -94,24 +96,57 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
     invalidate();
   }
 
-  function finishSaved(record: Observation) {
+  function finishSaved(record: Observation, fromApproval = false) {
     setRecords((previous) => [record, ...previous.filter((item) => item.id !== record.id)].slice(0, 30));
-    setMessage("Supabase에 관찰 기록을 저장했습니다.");
+    setMessage(fromApproval ? "관찰 원문과 확인한 AI 문장을 함께 저장했습니다." : "Supabase에 관찰 기록을 저장했습니다.");
     setAnswers({});
     setConfirmed(false);
     setInputVersion((previous) => previous + 1);
     resetVoiceReview();
     requestId.current = null;
     setPendingCreate(null);
+    setPendingApproval(null);
+    setApprovedDraft(null);
     setCreateConflict(false);
   }
 
   async function save() {
     if (!resident || !complete || !confirmed || !voiceReviewComplete || inFlight.current || createConflict) return;
+    if (approvedDraft && (approvedDraft.input.input_revision !== inputVersion + 1
+      || approvedDraft.input.observation.resident_id !== residentId)) return;
     inFlight.current = true;
     setSaving(true);
     setMessage("");
     if (!pendingCreate) requestId.current ??= crypto.randomUUID();
+    if (approvedDraft || pendingApproval) {
+      const approval = pendingApproval ?? { id: requestId.current!, ...approvedDraft! };
+      setPendingApproval(approval);
+      try {
+        const { data: { session } } = await createClient().auth.getSession();
+        if (!session || session.user.is_anonymous) throw new Error("UNAUTHENTICATED");
+        const response = await fetch("/api/drafts/approval", {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ id: approval.id, input: approval.input, approved_text: approval.approved_text,
+            confirmed: true, confirmed_revision: approval.input.input_revision }), cache: "no-store",
+        });
+        const result = await response.json();
+        if (!response.ok || result?.data?.id !== approval.id || result?.data?.approved_text !== approval.approved_text)
+          throw new Error(result?.error?.code ?? "SERVICE_UNAVAILABLE");
+        finishSaved(await getObservation(approval.id), true);
+      } catch (error) {
+        const code = error instanceof Error ? error.message : "SERVICE_UNAVAILABLE";
+        if (code === "VERSION_CONFLICT" || code === "IDEMPOTENCY_CONFLICT") setCreateConflict(true);
+        setMessage(code === "UNAUTHENTICATED" ? "로그인이 만료되었습니다. 다시 로그인한 뒤 같은 요청으로 저장해주세요."
+          : code === "DEPENDENCY_NOT_READY" ? "승인 저장 기능의 DB 연결이 아직 준비되지 않았습니다. 입력은 유지됩니다."
+          : code === "FORBIDDEN" || code === "NOT_FOUND" ? "이 어르신의 기록을 저장할 권한이 없습니다. 입력은 유지됩니다."
+          : code === "VERSION_CONFLICT" || code === "IDEMPOTENCY_CONFLICT" ? "기록 버전이 달라졌습니다. 저장된 기록을 확인해주세요."
+          : "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도해주세요. 입력은 유지됩니다.");
+      } finally {
+        inFlight.current = false;
+        setSaving(false);
+      }
+      return;
+    }
     const values = Object.fromEntries(observationFields.map((field) => [field.id, answers[field.id]!])) as Record<ObservationFieldId, string>;
     const input: ObservationInput = pendingCreate ?? { id: requestId.current!, resident_id: residentId, ...values, ...(teamId ? { team_id: teamId } : {}) };
     setPendingCreate(input);
@@ -168,7 +203,7 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
         이 화면은 장기요양 기록 항목을 참고한 관찰 도구입니다. 진단이 필요한 급격한 변화나 응급상황은 기록만 남기지 말고 즉시 담당자에게 보고하세요.
       </p>
       <label className="mt-6 block text-sm font-semibold text-slate-700">어르신
-        <select disabled={saving || voiceReview.busy || Boolean(pendingCreate)} value={residentId} onChange={(event) => { setResidentId(event.target.value); setAnswers({}); resetVoiceReview(); invalidate(); }} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal">
+        <select disabled={saving || voiceReview.busy || Boolean(pendingCreate || pendingApproval)} value={residentId} onChange={(event) => { setResidentId(event.target.value); setAnswers({}); resetVoiceReview(); invalidate(); }} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3 font-normal">
           <option value="" disabled>어르신을 선택하세요</option>
           {residents.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.room}</option>)}
         </select>
@@ -181,7 +216,7 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
             <p className="mt-1 text-sm text-slate-500">{group.description}</p>
           </div>
           <div className="space-y-7">
-            {group.fields.map((field) => <fieldset key={field.id} disabled={!resident || saving || Boolean(pendingCreate)}>
+            {group.fields.map((field) => <fieldset key={field.id} disabled={!resident || saving || Boolean(pendingCreate || pendingApproval)}>
               <legend className="mb-3 text-sm font-bold text-slate-900">{field.title}<span className="mt-1 block font-normal leading-6 text-slate-500">{field.question}</span></legend>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
                 {field.options.map((option) => {
@@ -198,10 +233,13 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
 
       <VoiceDraftPanel
         key={voiceResetToken}
-        disabled={!resident || saving || Boolean(pendingCreate)}
+        disabled={!resident || saving || Boolean(pendingCreate || pendingApproval)}
         inputVersion={inputVersion}
-        residentName={resident?.name}
-        selectedSummary={selectedSummary}
+        residentId={resident?.id}
+        answers={answers}
+        canGenerate={Boolean(teamId && complete)}
+        onInputChange={invalidate}
+        onApprovedDraft={setApprovedDraft}
         onReviewChange={setVoiceReview}
       />
 
@@ -214,10 +252,10 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
           </div>
         </>}
       </section>
-      <label className="mt-5 flex items-center gap-3 text-sm text-slate-700"><input type="checkbox" checked={confirmed} disabled={!complete || saving || Boolean(pendingCreate)} onChange={(event) => setConfirmed(event.target.checked)} className="h-5 w-5 accent-teal-600" />어르신과 {observationFieldCount}개 관찰 내용을 확인했습니다.</label>
+      <label className="mt-5 flex items-center gap-3 text-sm text-slate-700"><input type="checkbox" checked={confirmed} disabled={!complete || saving || Boolean(pendingCreate || pendingApproval)} onChange={(event) => setConfirmed(event.target.checked)} className="h-5 w-5 accent-teal-600" />어르신과 {observationFieldCount}개 관찰 내용을 확인했습니다.</label>
       {voiceReview.required && !voiceReview.approved && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">음성·AI 초안을 사용했습니다. 수정한 초안을 확인해야 기록을 저장할 수 있습니다.</p>}
       {voiceReview.busy && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">음성 녹음을 종료하는 중입니다. 변환이 끝난 뒤 초안을 확인해주세요.</p>}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><button type="button" disabled={!selectedCount || saving || voiceReview.busy || Boolean(pendingCreate)} onClick={() => { setAnswers({}); resetVoiceReview(); invalidate(); }} className="button-outline disabled:cursor-not-allowed disabled:opacity-40">선택 초기화</button><div className="flex flex-wrap gap-2">{pendingCreate && <button type="button" className="button-outline" disabled={saving} onClick={() => void checkPendingCreate()}>서버 저장 상태 확인</button>}{createConflict && <button type="button" className="button-outline" disabled={saving} onClick={() => { setPendingCreate(null); setCreateConflict(false); requestId.current = null; setConfirmed(false); setMessage("새 요청으로 다시 시작합니다. 선택 내용을 확인해주세요."); }}>새 요청으로 다시 시작</button>}<button type="button" disabled={!resident || !complete || !confirmed || !voiceReviewComplete || saving || createConflict} onClick={save} className="button-primary disabled:cursor-not-allowed disabled:opacity-40">{saving ? "저장 중…" : pendingCreate ? "같은 요청 다시 시도" : "기록 저장"}</button></div></div>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><button type="button" disabled={!selectedCount || saving || voiceReview.busy || Boolean(pendingCreate || pendingApproval)} onClick={() => { setAnswers({}); resetVoiceReview(); invalidate(); }} className="button-outline disabled:cursor-not-allowed disabled:opacity-40">선택 초기화</button><div className="flex flex-wrap gap-2">{pendingCreate && <button type="button" className="button-outline" disabled={saving} onClick={() => void checkPendingCreate()}>서버 저장 상태 확인</button>}{createConflict && <button type="button" className="button-outline" disabled={saving} onClick={() => { setPendingCreate(null); setPendingApproval(null); setApprovedDraft(null); resetVoiceReview(); setCreateConflict(false); requestId.current = null; setConfirmed(false); setMessage("새 요청으로 다시 시작합니다. 선택 내용을 확인해주세요."); }}>새 요청으로 다시 시작</button>}<button type="button" disabled={!resident || !complete || !confirmed || !voiceReviewComplete || saving || createConflict} onClick={save} className="button-primary disabled:cursor-not-allowed disabled:opacity-40">{saving ? "저장 중…" : pendingCreate || pendingApproval ? "같은 요청 다시 시도" : "기록 저장"}</button></div></div>
       {message && <p role="status" className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">{message}</p>}
     </section>
 
@@ -228,6 +266,7 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
         <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{residents.find((item) => item.id === record.resident_id)?.name ?? "어르신"} 어르신 · {record.meal_period ?? "기존 기록"}</strong><time className="text-xs text-slate-500" dateTime={record.created_at}>{new Date(record.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></div>
         <div className="mt-4 grid gap-5 md:grid-cols-2">{observationGroups.map((group) => <div key={group.title}><h4 className="text-xs font-bold text-slate-500">{group.title}</h4><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{group.fields.map((field) => <div key={field.id}><dt className="text-xs text-slate-500">{field.title}</dt><dd>{record[field.id] ?? "기존 기록에 없음"}</dd></div>)}</dl></div>)}</div>
         <ObservationRevisionPanel record={record} canEdit={Boolean(user && (record.author_id === user.id || (teamId && teamRole === "admin" && record.team_id === teamId)))} onUpdated={(updated) => setRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item))} />
+        {teamId && <ApprovedDraftRecord id={record.id} />}
       </article>)}</div>
     </section>
   </>;
