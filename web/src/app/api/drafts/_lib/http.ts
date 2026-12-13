@@ -1,3 +1,5 @@
+import { HandoverError } from "../../handovers/_lib/contract";
+import { errorResponse } from "../../handovers/_lib/http";
 import { DraftInputError } from "../../../../lib/ai/drafts/input";
 import { DraftDependencyError } from "../../../../lib/ai/drafts/generate-draft";
 
@@ -26,6 +28,7 @@ export class DraftHttpError extends Error {
 }
 
 export function draftErrorResponse(error: unknown): Response {
+  if (error instanceof HandoverError) return errorResponse(error, "권한을 확인하지 못했습니다.");
   const known = error instanceof DraftInputError || error instanceof DraftDependencyError || error instanceof DraftHttpError;
   const headers: Record<string, string> = { "Cache-Control": "no-store" };
   if (error instanceof DraftHttpError && error.retryAfterSeconds !== undefined) {
