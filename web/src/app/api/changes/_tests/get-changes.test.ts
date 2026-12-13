@@ -83,7 +83,7 @@ test("real route fails closed without an adapter, rather than returning sample s
 
 for (const [query, status] of [
   ["", 422], [`current_observation_id=${id(99)}`, 422], ["resident_id=resident-1&current_observation_id=bad", 422],
-  [`resident_id=resident-4&current_observation_id=${id(99)}`, 422],
+  [`resident_id=${"x".repeat(101)}&current_observation_id=${id(99)}`, 422],
   [`${params}&resident_id=resident-2`, 400], [`${params}&current_observation_id=${id(1)}`, 400],
   [`${params}&baseline_mean=0`, 400], [`${params}&actor_id=someone`, 400], [`${params}&limit=30`, 400],
 ] as const) {
@@ -92,6 +92,16 @@ for (const [query, status] of [
     assert.deepEqual(f.calls, ["authenticate"]);
   });
 }
+
+test("team resident text IDs are accepted exactly as stored", async () => {
+  const f = fixture();
+  const residentId = "demo-Resident-A";
+  f.setCurrent({ ...current(), resident_id: residentId });
+  f.setHistory(history().map((row) => ({ ...row, resident_id: residentId })));
+  const response = await f.GET(req(`resident_id=${residentId}&current_observation_id=${id(99)}`));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.resident_id, residentId);
+});
 
 test("missing and inaccessible current records both return 404 without reading history", async () => {
   const f = fixture(); f.hide(); const response = await f.GET(req());
@@ -148,4 +158,20 @@ test("adapter exceptions cannot expose tokens or connection details", async () =
 test("invalid server clock fails before storage", async () => {
   const f = fixture(); f.deps.now = () => new Date("invalid");
   assert.equal((await f.GET(req())).status, 500); assert.deepEqual(f.calls, ["authenticate"]);
+});
+
+test("live adapter: only approved snapshots give deltas, a legacy ID never becomes a measurement", async t => {
+  const uid = id(230), team = id(231);
+  const row = (obj: unknown) => Response.json(obj,{ headers: { "Content-Range": "0-0/1" } });
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test";
+  const auth = () => [row({ id:uid, is_anonymous:false }),row([{ team_id:team }])];
+  const queue = [...auth(),row({ current: current(),history:history(),complete:true }),
+    ...auth(),Response.json({ code:"PGRST202" },{status:404}),row([{id:id(99),resident_id:"resident-1"}])];
+  t.mock.method(globalThis,"fetch",async () => queue.shift());
+  const approved = await (await unconnectedGET(req())).json();
+  assert.deepEqual(approved.data.results.map((r:{delta:number})=>r.delta),[-40,-250]);
+  const legacy = await (await unconnectedGET(req())).json();
+  assert.deepEqual(legacy.data.results.map((r:{delta:number|null})=>r.delta),[null,null]);
+  assert.equal(queue.length,0);
 });

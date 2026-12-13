@@ -1,9 +1,12 @@
 import { CONTRACT_VERSION, HandoverError as ApiError, type HandoverActor } from "../../handovers/_lib/contract";
 import { authenticateRequest, errorResponse, type HandoverAuthentication } from "../../handovers/_lib/http";
-import { isResidentId, isUuid } from "../../handovers/_lib/validation";
+import { isUuid } from "../../handovers/_lib/validation";
 import { calculateChanges, historyWindows, type ChangesData, type ComparisonObservation, type HistoryWindow } from "../../../../lib/analytics/changes";
 
 type AccessScope = ChangesData["access_scope"];
+// Team resident IDs are text (1–100 characters), not necessarily UUIDs.
+const isStoredResidentId = (value: unknown): value is string =>
+  typeof value === "string" && value.length > 0 && value.length <= 100 && value.trim().length > 0;
 export interface ComparisonRepository {
   readonly dataSource: "database" | "mock";
   // Authenticate/authorize the record before returning it; hidden and missing
@@ -29,15 +32,15 @@ function parseQuery(url: string) {
     throw new ApiError("INVALID_REQUEST", "지원하지 않거나 중복된 조회 항목입니다.");
   }
   const resident = params.get("resident_id"), id = params.get("current_observation_id");
-  if (!isResidentId(resident)) throw new ApiError("VALIDATION_ERROR", "어르신 ID를 확인해 주세요.", { resident_id: "유효한 어르신 ID가 필요합니다." });
+  if (!isStoredResidentId(resident)) throw new ApiError("VALIDATION_ERROR", "어르신 ID를 확인해 주세요.", { resident_id: "유효한 어르신 ID가 필요합니다." });
   if (!isUuid(id)) throw new ApiError("VALIDATION_ERROR", "관찰 기록 ID를 확인해 주세요.", { current_observation_id: "유효한 관찰 기록 ID가 필요합니다." });
-  return { resident_id: resident.toLowerCase(), current_observation_id: id.toLowerCase() };
+  return { resident_id: resident, current_observation_id: id.toLowerCase() };
 }
 
 // These guards catch adapter mistakes. They do not replace RLS or establish
 // approval state; those are explicit server repository obligations above.
 function checkRecord(row: ComparisonObservation) {
-  if (!row || !isUuid(row.id) || !isResidentId(row.resident_id) || !row.fields
+  if (!row || !isUuid(row.id) || !isStoredResidentId(row.resident_id) || !row.fields
     || typeof row.fields !== "object" || Array.isArray(row.fields)
     || Object.values(row.fields).some((v) => v !== null && v !== undefined && typeof v !== "string")
     || (row.observed_at != null && typeof row.observed_at !== "string")

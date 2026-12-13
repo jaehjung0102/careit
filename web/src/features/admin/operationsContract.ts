@@ -9,8 +9,9 @@ export type OperationsSummaryResponse = {
   data: {
     date: string;
     timezone: "Asia/Seoul";
-    unacknowledged_handovers: number;
-    overdue_handovers: number;
+    // #79: 인계 저장 함수가 아직 없는 DB에서는 두 인계 값이 null(확인 불가)이다. 실제 0과 다르다.
+    unacknowledged_handovers: number | null;
+    overdue_handovers: number | null;
     pending_reflection: number | null;
     saved_today: number;
     evaluated_at: string;
@@ -92,6 +93,23 @@ export function kstShort(iso: string | null): string {
   const s = kstStamp(iso);
   if (!s) return "";
   return `${Number(s.slice(5, 7))}/${Number(s.slice(8, 10))} ${s.slice(11)}`;
+}
+
+export type SummaryCard = { label: string; value: number | null; hint: string; href?: string };
+
+// 운영 현황 카드 4개. null이면 "확인 불가"로 보이고, 이유는 인계·기록 카드가 서로 다르다.
+export function summaryCards(d: OperationsSummaryResponse["data"]): SummaryCard[] {
+  const why = (value: number | null, known: string, unknown: string) => (value === null ? unknown : known);
+  const noHandovers = "인계 기록이 아직 연결되지 않아 셀 수 없어요.";
+  return [
+    { label: "수신 미확인", value: d.unacknowledged_handovers, href: "/handovers",
+      hint: why(d.unacknowledged_handovers, "아직 받은 사람이 확인하지 않은 인계", noHandovers) },
+    { label: "기한 초과", value: d.overdue_handovers, href: "/handovers",
+      hint: why(d.overdue_handovers, "기한이 지났는데 끝나지 않은 인계", noHandovers) },
+    { label: "반영 대기", value: d.pending_reflection,
+      hint: why(d.pending_reflection, "기존 프로그램에 아직 옮기지 않은 기록", "반영 상태를 모르는 기록이 있어 셀 수 없어요.") },
+    { label: "오늘 저장", value: d.saved_today, hint: "오늘(서울) 돌봄잇에 저장된 기록" },
+  ];
 }
 
 export function filterProblem(filter: ExportFilter): string | null {

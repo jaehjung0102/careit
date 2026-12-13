@@ -1,6 +1,6 @@
 # GET /api/changes — B2-04 조회 경계
 
-`docs/api.md` 6절의 응답을 생성하는 `createGetChanges`와 어댑터 인터페이스다. 실제 Supabase 연결은 아직 없다. 공개 route는 인증 헤더 없음/잘못된 형식에 401, 형식상 Bearer가 있어도 연결 미준비에 503 `DEPENDENCY_NOT_READY`를 반환한다. 임의 토큰을 유효 사용자로 인정하거나 가상 성공 결과를 배포하지 않는다.
+Supabase 사용자와 단일 팀 소속을 확인한다. b2_comparison_snapshot은 현재 승인 버전과 과거 근거를 한 번에 읽는다. 함수가 없을 때만 #74의 보이는 팀 기록 ID를 조회하고 비교 조건 부족으로 응답한다. 저장 시각을 관찰 시각으로 쓰지 않는다.
 
 ## 처리 순서
 
