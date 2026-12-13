@@ -5,7 +5,7 @@ Supabase Auth에서 사용자 토큰을 확인한 뒤, 같은 토큰으로 단�
 1. F1은 원문과 확인한 17개 값, 시각, 수분 측정 조건을 담은 V3 입력으로 POST /api/drafts를 호출한다. 응답은 검토용이다. 입력 변경 시 revision을 올리고 다시 생성한다.
 2. 명시적으로 확인한 뒤 POST /api/drafts/approval에 {id, input, confirmed: true, confirmed_revision, approved_text}를 보낸다. id는 새 기록 UUID이며 재시도할 때 유지한다. input은 생성에 사용한 전체 입력이다. 문장은 해당 입력에서 허용하는 문구와 원문만 가능하다. 별도 편집은 입력 수정 후 재생성한다.
 3. GET /api/drafts/approval?id=<UUID>로 현재 승인 버전을 재조회한다. 원문, 입력 revision, 승인 문장, 확인자, 확인 시각 및 저장 버전을 비교한다. 이전 기록 수정 후 재승인되지 않은 버전은 조회하지 않는다.
-4. B1 검토용 docs/qa/b2-local/approval.sql은 격리된 테스트용이다. 기존 필수 4항목에 null이 있으면 DB가 거부한다. 미관찰을 임의 값으로 저장하지 않는다. B1의 승인 RPC가 없는 환경에서는 503으로 중단한다. 기존 화면과 출력은 별도 연결이 필요하다.
+4. 저장과 조회에는 #83의 `supabase/migrations/202612130001_approved_observations.sql`을 사용한다. 별도 승인 테이블을 만들지 않는다. 승인 RPC가 없는 환경에서는 503으로 중단한다. 미관찰 항목을 임의 값으로 채우지 않는다. 코드 병합 후에도 운영 DB 적용 여부와 #82 화면 연결을 별도로 확인한다.
 
 ## 생성 경로
 - Bearer 헤더 없음/잘못된 형식: 401 `UNAUTHENTICATED`.
