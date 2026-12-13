@@ -3,7 +3,7 @@ import test from "node:test";
 import { summarizeOperations } from "../../../lib/analytics/operations-summary";
 import {
   CSV_COLUMNS, DEFAULT_FILTER, countByStatus, csvCell, describeFilter, exportFileName, filterProblem, filterRecords,
-  kstDay, kstShort, kstStamp, missingObservedCount, pendingCount, toCsv, type ExportRecord,
+  kstDay, kstShort, kstStamp, missingObservedCount, pendingCount, summaryCards, toCsv, type ExportRecord,
 } from "../operationsContract";
 import { MOCK_EXPORT_RECORDS, MOCK_SUMMARY } from "../operationsMock";
 
@@ -18,6 +18,25 @@ test("mock export records produce the same counts as the #29 summary example", (
   assert.equal(computed.saved_today, d.saved_today);
   assert.equal(pendingCount(rows), d.pending_reflection);
   assert.equal(MOCK_SUMMARY.meta.data_source, "mock");
+});
+
+test("summary cards keep real zeros and explain each unknown count by its own cause", () => {
+  const byLabel = (d: typeof MOCK_SUMMARY.data) => Object.fromEntries(summaryCards(d).map((c) => [c.label, c]));
+  const zero = byLabel({ ...MOCK_SUMMARY.data, unacknowledged_handovers: 0, overdue_handovers: 0, pending_reflection: 0 });
+  assert.equal(zero["수신 미확인"].value, 0);
+  assert.equal(zero["수신 미확인"].hint, "아직 받은 사람이 확인하지 않은 인계");
+
+  // #79: 인계 함수가 없는 DB는 두 인계 값만 null로 보낸다.
+  const noHandovers = byLabel({ ...MOCK_SUMMARY.data, unacknowledged_handovers: null, overdue_handovers: null });
+  for (const label of ["수신 미확인", "기한 초과"]) {
+    assert.equal(noHandovers[label].value, null);
+    assert.equal(noHandovers[label].hint, "인계 기록이 아직 연결되지 않아 셀 수 없어요.");
+  }
+  assert.equal(noHandovers["반영 대기"].hint, "기존 프로그램에 아직 옮기지 않은 기록");
+
+  const unknownReflection = byLabel({ ...MOCK_SUMMARY.data, pending_reflection: null });
+  assert.equal(unknownReflection["반영 대기"].hint, "반영 상태를 모르는 기록이 있어 셀 수 없어요.");
+  assert.equal(unknownReflection["수신 미확인"].hint, "아직 받은 사람이 확인하지 않은 인계");
 });
 
 test("one record with unknown reflection status makes the pending count unknown", () => {
