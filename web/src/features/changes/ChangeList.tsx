@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SectionTitle } from "@/components/ui";
-import { listObservations, type Observation } from "@/lib/db/observations";
+import { listLatestVisibleObservations, type LatestVisibleObservation } from "@/lib/db/latest-observations";
 import { loadTeamDirectory, type Resident, type TeamMembership } from "@/lib/db/residents";
 import { getAccessToken } from "@/features/connection/useApiResource";
 import { fetchChanges } from "./changeApi";
@@ -12,9 +12,20 @@ import { STATUS_DISPLAY, kstDateTime, type ChangesData } from "./changeContract"
 type Directory = { memberships: TeamMembership[]; residents: Resident[] };
 type Result = { kind: "loading" } | { kind: "ready"; data: ChangesData } | { kind: "error"; message: string };
 
+async function loadLatestTeamRecords(teamId: string): Promise<LatestVisibleObservation[]> {
+  const records: LatestVisibleObservation[] = [];
+  let afterResidentId: string | undefined;
+  do {
+    const page = await listLatestVisibleObservations({ teamId, afterResidentId, limit: 200 });
+    records.push(...page.data);
+    afterResidentId = page.next_cursor ?? undefined;
+  } while (afterResidentId);
+  return records;
+}
+
 export function ChangeList() {
   const [directory, setDirectory] = useState<Directory | null>(null);
-  const [observations, setObservations] = useState<Observation[]>([]);
+  const [observations, setObservations] = useState<LatestVisibleObservation[]>([]);
   const [loadedTeamId, setLoadedTeamId] = useState("");
   const [teamId, setTeamId] = useState("");
   const [observationId, setObservationId] = useState("");
@@ -40,23 +51,23 @@ export function ChangeList() {
   useEffect(() => {
     if (!teamId) return;
     let active = true;
-    listObservations(teamId).then((rows) => {
+    loadLatestTeamRecords(teamId).then((rows) => {
       if (!active) return;
       setObservations(rows);
       setLoadedTeamId(teamId);
-      setObservationId((previous) => rows.some((row) => row.id === previous) ? previous : rows[0]?.id ?? "");
+      setObservationId((previous) => rows.some((row) => row.current_observation_id === previous) ? previous : rows[0]?.current_observation_id ?? "");
     }).catch((error: unknown) => {
       if (active) { setLoadedTeamId(teamId); setResult({ kind: "error", message: error instanceof Error ? error.message : "기록을 불러오지 못했습니다." }); }
     });
     return () => { active = false; };
   }, [teamId, reload]);
 
-  const selected = useMemo(() => observations.find((row) => row.id === observationId), [observations, observationId]);
+  const selected = useMemo(() => observations.find((row) => row.current_observation_id === observationId), [observations, observationId]);
   const resident = directory?.residents.find((row) => row.id === selected?.resident_id && row.team_id === teamId);
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    fetchChanges(selected.resident_id, selected.id, getAccessToken).then((response) => {
+    fetchChanges(selected.resident_id, selected.current_observation_id, getAccessToken).then((response) => {
       if (!active) return;
       setResult(response.ok ? { kind: "ready", data: response.data }
         : { kind: "error", message: response.error.message });
@@ -95,7 +106,7 @@ export function ChangeList() {
                 <select value={observationId} onChange={(event) => { setResult({ kind: "loading" }); setObservationId(event.target.value); }} className="mt-1 block w-full rounded-lg border border-slate-200 bg-white p-2 font-normal">
                   {observations.map((row) => {
                     const person = directory?.residents.find((item) => item.id === row.resident_id && item.team_id === teamId);
-                    return <option key={row.id} value={row.id}>{person?.name ?? "어르신"} · {kstDateTime(row.created_at)} 저장</option>;
+                    return <option key={row.current_observation_id} value={row.current_observation_id}>{person?.name ?? "어르신"} · {kstDateTime(row.created_at)} 저장</option>;
                   })}
                 </select>
               </label>

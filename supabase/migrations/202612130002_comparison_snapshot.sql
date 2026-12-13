@@ -3,7 +3,7 @@ begin;
 -- One invoker/RLS-scoped read supplies the current approved revision and every
 -- visible approved record in either seven-day comparison window. Legacy rows
 -- retain only their identity; their unapproved values are never projected.
-create function public.b2_comparison_snapshot(p_team uuid, p_id uuid, p_at timestamptz)
+create or replace function public.b2_comparison_snapshot(p_team uuid, p_id uuid, p_at timestamptz)
 returns jsonb language sql stable security invoker set search_path = '' as $$
   with visible as (
     select o.id, o.resident_id,
@@ -43,5 +43,6 @@ $$;
 
 revoke all on function public.b2_comparison_snapshot(uuid, uuid, timestamptz) from public, anon;
 grant execute on function public.b2_comparison_snapshot(uuid, uuid, timestamptz) to authenticated;
+notify pgrst, 'reload schema';
 
 commit;
