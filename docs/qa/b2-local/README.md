@@ -21,13 +21,15 @@ main b833acb에 #79 48cf708, #59 7a47fd7, #66 0601f26, #80 bc268e5를 합쳐 검
 - **운영 숫자의 범위는 어디까지인가요?** 같은 팀 승인 기록 6건에서 오늘 저장과 반영 대기가 각 6건이었다. 수신 전 1건이 완료 뒤 0건으로 바뀌었다. 개인 기록은 제외한다. 인계 함수가 없을 때는 해당 카드 두 개가 확인 불가다.
 - **얼마나 시간이 절약되나요?** #23과 #31에 아직 실제 참여자 측정 결과가 없다. 발표에서 개선율을 주장하지 않는다.
 
-## #83 적용 전후 호환성
+## 승인·비교 마이그레이션 호환성
 
-#83이 있으면 migration에서 만든 승인 테이블을 그대로 사용한다. 가상 팀과 어르신을 넣기 전에 해당 PR의 SQL 검증을 실행하고 롤백한다. #83 이전 버전에서만 로컬 approval.sql을 읽는다. 두 파일을 같은 DB에 중복 적용하지 않는다. 비교·인계 SQL은 계속 격리된 테스트용이다.
+#83이 있으면 migration에서 만든 승인 테이블을 그대로 사용한다. 가상 팀과 어르신을 넣기 전에 해당 PR의 SQL 검증을 실행하고 롤백한다. #83 이전 버전에서만 로컬 approval.sql을 읽는다. 두 파일을 같은 DB에 중복 적용하지 않는다.
+
+#80 적용 후에는 마이그레이션이 설치한 `b2_comparison_snapshot(uuid,uuid,timestamptz)`를 사용한다. #80 파일이 있는데 함수가 없으면 검증에 실패한다. 이전 버전에서만 로컬 `comparison.sql`을 사용한다. 인계 SQL은 격리된 테스트용이다.
 
 ## 재현 방법
 
-#79 → #59 및 #66 → #80과 이 테스트가 함께 있는 체크아웃에서 실행한다. Node 26.8.1 기준이다. SQL 파일은 격리된 예시이며 운영 환경에 실행하지 않는다. 테스트는 임시 메모리 DB를 만들며 실제 키가 필요 없다.
+승인·비교 검증은 #59와 #80이 반영된 main에 이 테스트를 추가한 상태에서 실행한다. 전체 검증에는 #66도 필요하다. Node 26.8.1 기준이다. SQL 파일은 격리된 예시이며 운영 환경에 실행하지 않는다. 테스트는 임시 메모리 DB를 만들며 실제 키가 필요 없다.
 
 ```sh
 repo=$(pwd)
@@ -35,7 +37,10 @@ repo=$(pwd)
 checks=$(mktemp -d)
 cd "$checks"
 npm install --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3 tsx@4.23.16
-node --import tsx "$repo/docs/qa/b2-local/regression.mts"
+# #66 병합 전에는 승인·비교만 확인한다. 인계와 운영 집계는 미검증으로 표시된다.
+node --import tsx "$repo/docs/qa/b2-local/regression.mts" --observations-only
+# #66을 포함한 통합본에서는 아래 명령으로 전체 검증을 실행한다.
+# node --import tsx "$repo/docs/qa/b2-local/regression.mts"
 for zone in UTC Asia/Seoul
 do
   TZ="$zone" node --import tsx --test $(find "$repo/web/src" -name '*.test.ts' -o -name '*.test.mjs')
