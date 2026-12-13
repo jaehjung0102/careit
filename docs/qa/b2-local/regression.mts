@@ -23,14 +23,26 @@ const sql = (file:string) => db.exec(readFileSync(file,"utf8"));
 await db.exec(`
  create role anon; create role authenticated; create role service_role;
  create schema auth; grant usage on schema auth to authenticated;
- create table auth.users(id uuid primary key);
- create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid',true),'')::uuid $$;
- create function auth.jwt() returns jsonb language sql stable as $$ select '{"is_anonymous":false}'::jsonb $$;
- insert into auth.users values ('${SENDER}'),('${RECIPIENT}'),('${OTHER}');
+ create table auth.users(id uuid primary key, is_anonymous boolean not null default false);
+ create function auth.uid() returns uuid language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb->>'sub',
+    nullif(current_setting('test.uid',true),''))::uuid $$;
+ create function auth.jwt() returns jsonb language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claims',true),'')::jsonb,'{"is_anonymous":false}'::jsonb) $$;
+ insert into auth.users(id) values ('${SENDER}'),('${RECIPIENT}'),('${OTHER}');
 `);
 for(const file of readdirSync(root+"migrations").filter(x=>x.endsWith(".sql")).sort()) await sql(root+"migrations/"+file);
+// The #83 migration owns the approval schema when present. Keep the
+// reference fallback only for pre-#83 checkouts. Do not mask partial installs.
+const installed = await db.query("select to_regclass('public.b2_approvals') is not null as present");
+if (installed.rows[0].present) {
+  // This rollback-only test creates its own resident-1 before the dev seed.
+  await sql(root+"tests/approved_observations.sql");
+  console.log("PASS approval migration and SQL assertions");
+} else {
+  await sql(here+"approval.sql");
+  console.log("Using pre-#83 local approval reference");
+}
 await sql(root+"seed.sql");
-for(const file of ["approval","comparison","handovers"]) await sql(here+file+".sql");
+for(const file of ["comparison","handovers"]) await sql(here+file+".sql");
 await db.exec(`insert into public.team_memberships(team_id,user_id,role)
  values ('${team}','${SENDER}','caregiver'),('${team}','${RECIPIENT}','caregiver'); set role authenticated;`);
 console.log("PASS migrations, fixtures, authenticated role");
