@@ -83,7 +83,7 @@ test("real route fails closed without an adapter, rather than returning sample s
 
 for (const [query, status] of [
   ["", 422], [`current_observation_id=${id(99)}`, 422], ["resident_id=resident-1&current_observation_id=bad", 422],
-  [`resident_id=resident-4&current_observation_id=${id(99)}`, 422],
+  [`resident_id=${"x".repeat(101)}&current_observation_id=${id(99)}`, 422],
   [`${params}&resident_id=resident-2`, 400], [`${params}&current_observation_id=${id(1)}`, 400],
   [`${params}&baseline_mean=0`, 400], [`${params}&actor_id=someone`, 400], [`${params}&limit=30`, 400],
 ] as const) {
@@ -92,6 +92,16 @@ for (const [query, status] of [
     assert.deepEqual(f.calls, ["authenticate"]);
   });
 }
+
+test("team resident text IDs are accepted exactly as stored", async () => {
+  const f = fixture();
+  const residentId = "demo-Resident-A";
+  f.setCurrent({ ...current(), resident_id: residentId });
+  f.setHistory(history().map((row) => ({ ...row, resident_id: residentId })));
+  const response = await f.GET(req(`resident_id=${residentId}&current_observation_id=${id(99)}`));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.resident_id, residentId);
+});
 
 test("missing and inaccessible current records both return 404 without reading history", async () => {
   const f = fixture(); f.hide(); const response = await f.GET(req());
