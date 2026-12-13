@@ -26,7 +26,7 @@ function fixture() {
       },
       async readAllVisibleHistory(actor, query, asOf) {
         calls.push("history"); assert.equal(actor.id, "actor-1"); assert.equal(query.access_scope, "author_only");
-        assert.equal(query.resident_id, "resident-1"); assert.equal(query.current_observation_id, c.id);
+        assert.equal(query.resident_id, c.resident_id); assert.equal(query.current_observation_id, c.id);
         assert.deepEqual(asOf, NOW); assert.equal("limit" in query, false);
         return { records: rows, complete };
       },
