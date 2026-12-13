@@ -1,17 +1,10 @@
 import Link from "next/link";
 import { StatusBadge } from "@/components/ui";
-import { kstShort, type OperationsSummaryResponse } from "./operationsContract";
-
-type Card = { label: string; value: number | null; hint: string; href?: string };
+import { kstShort, summaryCards, type OperationsSummaryResponse } from "./operationsContract";
 
 export function OperationsSummary({ summary }: { summary: OperationsSummaryResponse }) {
   const d = summary.data;
-  const cards: Card[] = [
-    { label: "수신 미확인", value: d.unacknowledged_handovers, hint: "아직 받은 사람이 확인하지 않은 인계", href: "/handovers" },
-    { label: "기한 초과", value: d.overdue_handovers, hint: "기한이 지났는데 끝나지 않은 인계", href: "/handovers" },
-    { label: "반영 대기", value: d.pending_reflection, hint: "기존 프로그램에 아직 옮기지 않은 기록" },
-    { label: "오늘 저장", value: d.saved_today, hint: "오늘(서울) 돌봄잇에 저장된 기록" },
-  ];
+  const cards = summaryCards(d);
   return (
     <section aria-labelledby="ops-summary-title" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -29,7 +22,7 @@ export function OperationsSummary({ summary }: { summary: OperationsSummaryRespo
               <strong>
                 {c.value === null ? <span className="text-xl text-slate-400">확인 불가</span> : <>{c.value}<small>건</small></>}
               </strong>
-              <p className="break-keep">{c.value === null ? "상태를 모르는 기록이 있어 셀 수 없어요." : c.hint}</p>
+              <p className="break-keep">{c.hint}</p>
             </>
           );
           return c.href ? (
