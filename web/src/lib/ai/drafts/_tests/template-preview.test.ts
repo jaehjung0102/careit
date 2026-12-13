@@ -123,7 +123,8 @@ for (const [name, patch, field, status] of [
   ["unknown nested field", (i: DraftInput) => { Object.assign(i.observation.fields, { diagnosis: "normal" }); }, "observation.fields", 400],
   ["client supplied approval", (i: DraftInput) => { Object.assign(i, { approved: true }); }, "body", 400],
   ["missing source text", (i: DraftInput) => { Reflect.deleteProperty(i.observation, "source_text"); }, "observation.source_text", 422],
-  ["invalid resident", (i: DraftInput) => { i.observation.resident_id = "someone"; }, "observation.resident_id", 422],
+  ["blank resident", (i: DraftInput) => { i.observation.resident_id = "   "; }, "observation.resident_id", 422],
+  ["overlong resident", (i: DraftInput) => { i.observation.resident_id = "x".repeat(101); }, "observation.resident_id", 422],
   ["wrong schema", (i: DraftInput) => { Object.assign(i.observation, { schema_version: 2 }); }, "observation.schema_version", 422],
   ["invalid revision", (i: DraftInput) => { i.input_revision = 0; }, "input_revision", 422],
 ] as const) {
