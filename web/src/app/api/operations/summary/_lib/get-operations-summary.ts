@@ -5,7 +5,7 @@ import {
 } from "../../../../../lib/analytics/operations-summary";
 
 type OperationsSnapshot = {
-  handovers: readonly OperationsHandover[];
+  handovers: readonly OperationsHandover[] | null;
   observations: readonly OperationsObservation[];
   complete: boolean;
 };
@@ -51,9 +51,11 @@ export function createGetOperationsSummary(dependencies?: OperationsSummaryDepen
         throw new HandoverError("SERVICE_UNAVAILABLE", "운영 현황에 필요한 기록을 모두 불러오지 못했습니다. 다시 시도해 주세요.");
       }
 
-      const summary = summarizeOperations(snapshot.handovers, snapshot.observations, now);
+      const summary = summarizeOperations(snapshot.handovers ?? [], snapshot.observations, now);
       return Response.json({
-        data: { ...summary, evaluated_at: evaluatedAt },
+        data: { ...summary,
+          ...(snapshot.handovers === null ? { unacknowledged_handovers: null, overdue_handovers: null } : {}),
+          evaluated_at: evaluatedAt },
         meta: { contract_version: CONTRACT_VERSION, data_source: dataSource },
       }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
