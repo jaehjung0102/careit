@@ -149,3 +149,19 @@ test("invalid server clock fails before storage", async () => {
   const f = fixture(); f.deps.now = () => new Date("invalid");
   assert.equal((await f.GET(req())).status, 500); assert.deepEqual(f.calls, ["authenticate"]);
 });
+
+test("live adapter: only approved snapshots give deltas, a legacy ID never becomes a measurement", async t => {
+  const uid = id(230), team = id(231);
+  const row = (obj: unknown) => Response.json(obj,{ headers: { "Content-Range": "0-0/1" } });
+  process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "test";
+  const auth = () => [row({ id:uid, is_anonymous:false }),row([{ team_id:team }])];
+  const queue = [...auth(),row({ current: current(),history:history(),complete:true }),
+    ...auth(),Response.json({ code:"PGRST202" },{status:404}),row([{id:id(99),resident_id:"resident-1"}])];
+  t.mock.method(globalThis,"fetch",async () => queue.shift());
+  const approved = await (await unconnectedGET(req())).json();
+  assert.deepEqual(approved.data.results.map((r:{delta:number})=>r.delta),[-40,-250]);
+  const legacy = await (await unconnectedGET(req())).json();
+  assert.deepEqual(legacy.data.results.map((r:{delta:number|null})=>r.delta),[null,null]);
+  assert.equal(queue.length,0);
+});
