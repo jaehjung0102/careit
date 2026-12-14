@@ -163,7 +163,7 @@ export const CHANGE_CASES: ChangeCase[] = [
     response: success("resident-7", 7, [
       MEAL_CHANGED,
       water({ status: "not_aggregate", current_value: 150, baseline_mean: null, delta: null, evidence: [], noBasis: true,
-        summary: "단일 섭취량 150mL 기록. 일합계 또는 같은 cutoff 누적량이 아니므로 비교하지 않음." }),
+        summary: "단일 섭취량 150mL 기록. 하루 합계나 같은 시각까지의 누적량이 아니어서 비교하지 않음." }),
     ], FIVE_DAYS),
   },
   {

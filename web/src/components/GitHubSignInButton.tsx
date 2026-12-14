@@ -26,6 +26,6 @@ export default function GitHubSignInButton() {
     <button type="button" onClick={signIn} disabled={busy} className="button-primary whitespace-nowrap disabled:opacity-50">
       {busy ? "GitHub로 이동 중…" : "GitHub로 로그인"}
     </button>
-    {error && <span role="alert" className="text-xs text-rose-700">로그인을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.</span>}
+    {error && <span role="alert" className="text-xs text-rose-700">로그인을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.</span>}
   </div>;
 }

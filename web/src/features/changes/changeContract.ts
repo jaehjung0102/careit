@@ -87,12 +87,12 @@ export type Tone = "teal" | "amber" | "slate";
 export const STATUS_DISPLAY: Record<ComparisonStatus, { label: string; tone: Tone; compared: boolean }> = {
   changed: { label: "변화 있음", tone: "amber", compared: true },
   unchanged: { label: "변화 없음", tone: "teal", compared: true },
-  current_unknown: { label: "현재 미확인", tone: "slate", compared: false },
+  current_unknown: { label: "이번 값 미확인", tone: "slate", compared: false },
   insufficient_data: { label: "자료 부족", tone: "slate", compared: false },
   context_missing: { label: "비교 정보 없음", tone: "slate", compared: false },
-  unsupported_legacy: { label: "환산 불가", tone: "slate", compared: false },
-  not_aggregate: { label: "단일 섭취 기록", tone: "slate", compared: false },
-  incomplete_period: { label: "집계 미완료", tone: "slate", compared: false },
+  unsupported_legacy: { label: "비율로 못 바꿈", tone: "slate", compared: false },
+  not_aggregate: { label: "한 번 마신 양", tone: "slate", compared: false },
+  incomplete_period: { label: "집계 중", tone: "slate", compared: false },
 };
 
 export const METRIC_LABEL = { meal: "식사량", water: "수분 섭취" } as const;
@@ -106,13 +106,13 @@ export const EXCLUDED_REASONS = [
 export const OUT_OF_SCOPE_REASONS = ["wrong_context", "not_aggregate"] as const satisfies readonly ExclusionReason[];
 
 export const REASON_LABEL: Record<ExclusionReason, string> = {
-  unknown_value: "값이 미확인",
+  unknown_value: "값을 확인하지 못함",
   duplicate: "같은 날 중복 기록",
   conflicting_duplicate: "같은 날 값이 서로 다름",
-  unsupported_legacy: "비율로 환산할 수 없는 예전 표현",
+  unsupported_legacy: "비율로 바꿀 수 없는 예전 기록",
   incomplete_period: "집계가 끝나지 않은 구간",
   wrong_context: "다른 끼니·다른 집계 구간",
-  not_aggregate: "단일 섭취 기록",
+  not_aggregate: "한 번 마신 양",
 };
 
 function sumReasons(counts: Comparison["excluded_counts"], reasons: readonly ExclusionReason[]): number {
@@ -159,7 +159,7 @@ export function shortDate(date: string): string {
 
 export function baselineLabel(result: Comparison, minimum: number): string | null {
   if (!result.baseline_start_date || !result.baseline_end_date) return null;
-  return `${shortDate(result.baseline_start_date)}~${shortDate(result.baseline_end_date)} · 유효 ${result.valid_count}일 (최소 ${minimum}일)`;
+  return `${shortDate(result.baseline_start_date)}~${shortDate(result.baseline_end_date)} · 기록 있는 날 ${result.valid_count}일 (최소 ${minimum}일 필요)`;
 }
 
 // UTC 시각을 KST "HH:MM"으로. 근거 시각 표시용.

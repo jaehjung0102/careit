@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { SectionTitle, StatusBadge } from "@/components/ui";
 import {
   CSV_COLUMNS, DEFAULT_FILTER, REFLECTION_LABEL, countByStatus, describeFilter, exportCells, exportFileName,
-  MISSING_DIRECTORY, MISSING_TIME, filterProblem, filterRecords, kstShort, kstStamp, missingObservedCount, reflectionKey,
+  MISSING_DIRECTORY, filterProblem, filterRecords, kstShort, kstStamp, missingObservedCount, reflectionKey,
   reflectionTone, residentLabel, toCsv,
   type ExportFilter, type ExportRecord, type StatusFilter,
 } from "./operationsContract";
@@ -205,7 +205,7 @@ function RecordRow({ r, live }: { r: ExportRecord; live?: LiveExport }) {
           <strong className="break-keep text-sm text-slate-900">{residentLabel(r)}</strong>
           {/* 좁은 화면에서도 "11/24 23:59"처럼 날짜와 시각이 갈라지지 않게 항목 단위로만 줄바꿈한다(#15). */}
           <p className="mt-0.5 text-xs text-slate-500">
-            <span className="whitespace-nowrap">관찰 {kstShort(r.observed_at) || MISSING_TIME}</span>
+            <span className="whitespace-nowrap">관찰 {kstShort(r.observed_at) || "시각 없음"}</span>
             {" · "}
             <span className="whitespace-nowrap">저장 {kstShort(r.created_at)}</span>
           </p>

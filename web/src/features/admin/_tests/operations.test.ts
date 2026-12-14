@@ -3,7 +3,7 @@ import test from "node:test";
 import { summarizeOperations } from "../../../lib/analytics/operations-summary";
 import {
   CSV_COLUMNS, DEFAULT_FILTER, countByStatus, csvCell, describeFilter, exportFileName, filterProblem, filterRecords,
-  kstDay, kstShort, kstStamp, missingObservedCount, pendingCount, summaryCards, toCsv, type ExportRecord,
+  kstDay, kstShort, kstStamp, missingObservedCount, pendingCount, residentLabel, summaryCards, toCsv, type ExportRecord,
 } from "../operationsContract";
 import { MOCK_EXPORT_RECORDS, MOCK_SUMMARY } from "../operationsMock";
 
@@ -37,6 +37,12 @@ test("summary cards keep real zeros and explain each unknown count by its own ca
   const unknownReflection = byLabel({ ...MOCK_SUMMARY.data, pending_reflection: null });
   assert.equal(unknownReflection["반영 대기"].hint, "반영 상태를 모르는 기록이 있어 셀 수 없어요.");
   assert.equal(unknownReflection["수신 미확인"].hint, "아직 받은 사람이 확인하지 않은 인계");
+});
+
+test("resident labels never repeat the honorific and name missing directory data plainly", () => {
+  assert.equal(residentLabel({ resident_name: "김영희", room: "201호" }), "김영희 어르신 · 201호");
+  assert.equal(residentLabel({ resident_name: "가상 어르신 A", room: "201호" }), "가상 어르신 A · 201호");
+  assert.equal(residentLabel({ resident_name: null, room: null }), "어르신 정보 없음 · 호실 정보 없음");
 });
 
 test("one record with unknown reflection status makes the pending count unknown", () => {

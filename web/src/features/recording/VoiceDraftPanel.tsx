@@ -68,11 +68,11 @@ function getSpeechRecognitionConstructor() {
 }
 
 function speechErrorMessage(error: string) {
-  if (error === "not-allowed" || error === "service-not-allowed") return "마이크 권한이 거부되었습니다. 브라우저 권한을 허용하거나 직접 입력해주세요.";
-  if (error === "no-speech") return "음성이 감지되지 않았습니다. 다시 녹음하거나 직접 입력해주세요.";
+  if (error === "not-allowed" || error === "service-not-allowed") return "마이크 권한이 거부되었습니다. 브라우저 권한을 허용하거나 직접 입력해 주세요.";
+  if (error === "no-speech") return "음성이 감지되지 않았습니다. 다시 녹음하거나 직접 입력해 주세요.";
   if (error === "audio-capture") return "사용할 수 있는 마이크를 찾지 못했습니다.";
-  if (error === "network") return "음성 변환 연결에 실패했습니다. 입력 내용은 유지됩니다.";
-  return "음성 변환을 완료하지 못했습니다. 다시 시도하거나 직접 입력해주세요.";
+  if (error === "network") return "음성 변환에 연결하지 못했습니다. 입력 내용은 유지됩니다.";
+  return "음성 변환을 완료하지 못했습니다. 다시 시도하거나 직접 입력해 주세요.";
 }
 
 function localDateTime() {
@@ -179,7 +179,7 @@ export default function VoiceDraftPanel({
     const Recognition = getSpeechRecognitionConstructor();
     if (!Recognition) {
       setSupported(false);
-      setError("이 브라우저는 음성 변환을 지원하지 않습니다. 아래 칸에 직접 입력해주세요.");
+      setError("이 브라우저는 음성 변환을 지원하지 않습니다. 아래 칸에 직접 입력해 주세요.");
       return;
     }
 
@@ -237,7 +237,7 @@ export default function VoiceDraftPanel({
       noResultTimer.current = null;
       recognitionRef.current = null;
       setRecordingPhase("idle");
-      if (!receivedResult) setError((previous) => previous || "이번 녹음에서 인식된 음성이 없습니다. 다시 시도하거나 아래 칸에 직접 입력해주세요.");
+      if (!receivedResult) setError((previous) => previous || "이번 녹음에서 인식된 음성이 없습니다. 다시 시도하거나 아래 칸에 직접 입력해 주세요.");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
     };
 
@@ -253,7 +253,7 @@ export default function VoiceDraftPanel({
         recognition.abort();
         noResultTimer.current = null;
         setRecordingPhase("idle");
-        setError("음성 인식 결과가 도착하지 않았습니다. Safari를 다시 열어 시도하거나 아래 칸에 직접 입력해주세요.");
+        setError("음성 인식 결과가 도착하지 않았습니다. Safari를 다시 열어 시도하거나 아래 칸에 직접 입력해 주세요.");
         publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
       }, 20000);
       recognition.start();
@@ -262,7 +262,7 @@ export default function VoiceDraftPanel({
       noResultTimer.current = null;
       if (isCurrentRecognition(recognitionRef.current, recognition)) recognitionRef.current = null;
       setRecordingPhase("idle");
-      setError("녹음을 시작하지 못했습니다. 잠시 후 다시 시도해주세요.");
+      setError("녹음을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
     }
   }
@@ -298,7 +298,7 @@ export default function VoiceDraftPanel({
       preparationId.current += 1;
       clearPreparation();
       setRecordingPhase("idle");
-      setError("녹음 시작 안내음을 재생하지 못했습니다. 다시 시도해주세요.");
+      setError("녹음 시작 안내음을 재생하지 못했습니다. 다시 시도해 주세요.");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
     };
     utterance.onerror = failPreparation;
@@ -308,7 +308,7 @@ export default function VoiceDraftPanel({
       window.speechSynthesis.cancel();
       clearPreparation();
       setRecordingPhase("idle");
-      setError("녹음 준비가 완료되지 않았습니다. 다시 시도해주세요.");
+      setError("녹음 준비가 완료되지 않았습니다. 다시 시도해 주세요.");
       publishReview(Boolean(transcriptRef.current.trim() || draftRef.current.trim()), false, false);
     }, 5000);
     try {
@@ -370,7 +370,7 @@ export default function VoiceDraftPanel({
     if (recordingBusy || generating || !canGenerate || !demoConfirmed) return;
     let input: DraftInput | null;
     try { input = buildInput(); } catch { input = null; }
-    if (!input) { setError("관찰 시각과 수분 측정값을 확인해주세요."); return; }
+    if (!input) { setError("관찰 시각과 수분 측정값을 확인해 주세요."); return; }
     const sequence = ++requestSequence.current;
     setGenerating(true);
     setError("");
@@ -390,7 +390,7 @@ export default function VoiceDraftPanel({
       publishReview(true, false, false);
     } catch (failure) {
       if (requestSequence.current !== sequence) return;
-      setError(failure instanceof DraftClientError ? failure.failure.message : "초안을 만들지 못했습니다. 다시 시도해주세요.");
+      setError(failure instanceof DraftClientError ? failure.failure.message : "초안을 만들지 못했습니다. 다시 시도해 주세요.");
       publishReview(true, false, false);
     } finally {
       if (requestSequence.current === sequence) setGenerating(false);
@@ -459,20 +459,20 @@ export default function VoiceDraftPanel({
         maxLength={2000}
         disabled={disabled || recordingBusy}
         onChange={(event) => replaceTranscript(event.target.value)}
-        placeholder="음성 결과가 여기에 표시됩니다. 지원하지 않는 브라우저에서는 직접 입력해주세요."
+        placeholder="음성 결과가 여기에 표시됩니다. 지원하지 않는 브라우저에서는 직접 입력해 주세요."
         className="mt-2 min-h-28 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm font-normal leading-6 text-slate-800 disabled:opacity-60"
       />
     </label>
-    <p className="mt-2 text-xs text-slate-500">숫자·단위·부정 표현을 반드시 원래 관찰과 대조해주세요. 음성 오류가 있어도 버튼 선택과 작성 중인 문장은 유지됩니다.</p>
+    <p className="mt-2 text-xs text-slate-500">숫자, 단위, ‘않음’ 같은 표현이 실제 관찰과 같은지 꼭 확인해 주세요. 음성 오류가 있어도 버튼 선택과 작성 중인 문장은 유지됩니다.</p>
 
     <div className="mt-5 grid gap-4 sm:grid-cols-2">
       <label className="text-sm font-semibold">관찰 시각<input type="datetime-local" value={observedAt} disabled={disabled || generating} onChange={(event) => changeExtra(() => setObservedAt(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label>
-      <label className="text-sm font-semibold">별도 보행 관찰<select value={walkingObservation} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWalkingObservation(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="">미관찰</option><option>평소와 같음</option><option>휘청거림</option><option>휘청거림 없음</option></select></label>
-      <label className="text-sm font-semibold">수분 정량 측정<select value={waterBasis} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterBasis(event.target.value as typeof waterBasis))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="none">측정하지 않음</option><option value="event">한 번 섭취량</option><option value="daily_total">하루 총량</option><option value="cumulative_cutoff">18시까지 누적량</option></select></label>
+      <label className="text-sm font-semibold">별도 보행 관찰<select value={walkingObservation} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWalkingObservation(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="">관찰하지 않음</option><option>평소와 같음</option><option>휘청거림</option><option>휘청거림 없음</option></select></label>
+      <label className="text-sm font-semibold">수분량 측정<select value={waterBasis} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterBasis(event.target.value as typeof waterBasis))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="none">측정하지 않음</option><option value="event">한 번 섭취량</option><option value="daily_total">하루 총량</option><option value="cumulative_cutoff">18시까지 누적량</option></select></label>
       {waterBasis !== "none" && <label className="text-sm font-semibold">측정량 (mL, 모르면 비움)<input type="number" min="0" step="1" value={waterMl} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterMl(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label>}
       {(waterBasis === "daily_total" || waterBasis === "cumulative_cutoff") && <><label className="text-sm font-semibold">측정 날짜 (한국 시간)<input type="date" value={waterDate} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterDate(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={waterComplete} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterComplete(event.target.checked))} />해당 기간의 측정이 모두 끝났습니다.</label></>}
     </div>
-    {!canGenerate && <p className="mt-3 text-xs text-amber-800">AI 초안을 만들려면 팀 소속 어르신과 17개 관찰 항목을 선택해주세요.</p>}
+    {!canGenerate && <p className="mt-3 text-xs text-amber-800">AI 초안을 만들려면 팀 소속 어르신과 17개 관찰 항목을 선택해 주세요.</p>}
     <label className="mt-5 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={demoConfirmed} disabled={disabled || generating} onChange={(event) => setDemoConfirmed(event.target.checked)} className="mt-0.5" />가상 시연 데이터이며 실제 어르신 정보가 아님을 확인했습니다.</label>
     <button type="button" onClick={() => void createDraft()} disabled={disabled || recordingBusy || generating || !canGenerate || !demoConfirmed || !residentId} className="button-outline mt-4 disabled:cursor-not-allowed disabled:opacity-40">
       {generating ? "초안 생성 중…" : "AI 초안 만들기"}
@@ -483,7 +483,7 @@ export default function VoiceDraftPanel({
         <label className="text-sm font-bold text-slate-800" htmlFor="voice-draft">검토할 문장 초안</label>
         {stale ? <span className="text-xs font-bold text-amber-700">버튼 입력 변경됨 · 다시 생성 필요</span> : approvalIsCurrent ? <span className="text-xs font-bold text-teal-700">✓ 확인 완료</span> : <span className="text-xs font-bold text-amber-700">확인 전</span>}
       </div>
-      {draftMode === "template" && <p className="mt-2 text-xs text-amber-800">AI 연결이 원활하지 않아 관찰 항목으로 만든 기본 초안을 표시합니다. 내용을 확인해주세요.</p>}
+      {draftMode === "template" && <p className="mt-2 text-xs text-amber-800">AI 연결이 원활하지 않아 관찰 항목으로 만든 기본 초안을 표시합니다. 내용을 확인해 주세요.</p>}
       <textarea
         id="voice-draft"
         value={draft}
@@ -496,6 +496,6 @@ export default function VoiceDraftPanel({
     </div>}
 
     {error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{error}</p>}
-    <p className="mt-4 text-xs leading-5 text-slate-500">문장을 바꾸려면 관찰 원문이나 선택 항목을 수정한 뒤 초안을 다시 생성해주세요. 확인한 문장은 기록 저장 시 원문과 함께 저장됩니다.</p>
+    <p className="mt-4 text-xs leading-5 text-slate-500">문장을 바꾸려면 관찰 원문이나 선택 항목을 수정한 뒤 초안을 다시 생성해 주세요. 확인한 문장은 기록 저장 시 원문과 함께 저장됩니다.</p>
   </section>;
 }

@@ -77,10 +77,10 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
       setPending(null);
       setConflict(false);
       setConfirmed(false);
-      setMessage("최신 기록을 불러왔습니다. 아래 선택과 최신 값을 비교한 뒤 다시 확인해주세요.");
+      setMessage("최신 기록을 불러왔습니다. 아래 선택과 최신 값을 비교한 뒤 다시 확인해 주세요.");
       if (historyOpen) void loadHistory();
     } catch {
-      setMessage("최신 기록을 불러오지 못했습니다. 로그인 상태와 접근 권한을 확인해주세요.");
+      setMessage("최신 기록을 불러오지 못했습니다. 로그인 상태와 접근 권한을 확인해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -111,22 +111,22 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
       if (code === "PT409" && serverMessage === "VERSION_CONFLICT") {
         setPending(null);
         setConflict(true);
-        setMessage("다른 수정이 먼저 저장됐습니다. 최신 기록을 불러와 비교하고 다시 확인해주세요. 현재 선택은 유지됩니다.");
+        setMessage("다른 수정이 먼저 저장됐습니다. 최신 기록을 불러와 비교하고 다시 확인해 주세요. 현재 선택은 유지됩니다.");
       } else if (code === "PT409" && serverMessage === "IDEMPOTENCY_CONFLICT") {
         setPending(null);
         setConflict(true);
-        setMessage("같은 요청 번호의 저장 내용이 다릅니다. 최신 기록을 확인한 뒤 다시 선택해주세요.");
+        setMessage("같은 저장 요청의 내용이 다릅니다. 최신 기록을 확인한 뒤 다시 선택해 주세요.");
       } else if (code === "PT403" || code === "PT404") {
         setPending(null);
         setMessage("이 기록을 수정할 권한이 없거나 기록이 보이지 않습니다. 입력은 유지됩니다.");
       } else if (code === "PT401" || serverMessage === "GitHub 로그인이 필요합니다.") {
         setPending(null);
-        setMessage("로그인이 만료됐습니다. 다시 로그인해주세요. 입력은 유지됩니다.");
+        setMessage("로그인이 만료됐습니다. 다시 로그인해 주세요. 입력은 유지됩니다.");
       } else if (code === "PT422") {
         setPending(null);
-        setMessage("수정 내용이 허용된 값인지 확인해주세요. 입력은 유지됩니다.");
+        setMessage("수정 내용이 허용된 값인지 확인해 주세요. 입력은 유지됩니다.");
       } else {
-        setMessage("저장 결과를 확인하지 못했습니다. 같은 요청을 다시 시도하거나 서버의 최신 기록을 확인해주세요. 입력은 유지됩니다.");
+        setMessage("저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장하거나 최신 기록을 확인해 주세요. 입력은 유지됩니다.");
       }
     } finally {
       setBusy(false);
@@ -135,7 +135,7 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
 
   return <div className="mt-4 border-t border-slate-100 pt-4">
     <p className="break-all text-xs text-slate-500">작성 계정 ID: {record.author_id} · 버전 {record.version}</p>
-    {record.updated_at && <p className="mt-1 break-all text-xs text-slate-500">마지막 수정: {timeLabel(record.updated_at)} · 수정 계정 ID: {record.updated_by ?? "확인 불가"}</p>}
+    {record.updated_at && <p className="mt-1 break-all text-xs text-slate-500">마지막 수정: {timeLabel(record.updated_at)} · 수정한 사람 ID: {record.updated_by ?? "확인 불가"}</p>}
     <div className="mt-3 flex flex-wrap gap-2">
       {canEdit && !editing && <button type="button" className="button-outline" onClick={beginEdit}>기록 수정</button>}
       <button type="button" className="button-outline" onClick={() => { if (historyOpen) setHistoryOpen(false); else { setHistoryOpen(true); void loadHistory(); } }}>
@@ -164,19 +164,19 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
       <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={locked || changed.length === 0} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 h-5 w-5 accent-teal-600" />최신 값과 수정 내용을 확인했습니다.</label>
       <div className="mt-4 flex flex-wrap gap-2">
         {!pending && !conflict && <button type="button" className="button-primary" disabled={busy || !confirmed || changed.length === 0} onClick={() => void submit()}>{busy ? "저장 중…" : "수정 저장"}</button>}
-        {pending && <button type="button" className="button-primary" disabled={busy} onClick={() => void submit()}>{busy ? "확인 중…" : "같은 요청 다시 시도"}</button>}
-        {(pending || conflict) && <button type="button" className="button-outline" disabled={busy} onClick={() => void refreshLatest()}>서버의 최신 기록 확인</button>}
+        {pending && <button type="button" className="button-primary" disabled={busy} onClick={() => void submit()}>{busy ? "확인 중…" : "같은 내용으로 다시 저장"}</button>}
+        {(pending || conflict) && <button type="button" className="button-outline" disabled={busy} onClick={() => void refreshLatest()}>최신 기록 확인</button>}
         {!pending && <button type="button" className="button-outline" disabled={busy} onClick={() => { setEditing(false); setConflict(false); setMessage(""); }}>수정 닫기</button>}
       </div>
     </section>}
 
     {historyOpen && <section className="mt-4 rounded-xl bg-slate-50 p-4" aria-label="수정 이력">
       <div className="flex items-center justify-between gap-2"><h4 className="font-bold">수정 이력</h4><button type="button" className="text-link text-sm" disabled={historyBusy} onClick={() => void loadHistory()}>새로고침</button></div>
-      {historyBusy ? <p role="status" className="mt-3 text-sm">이력을 불러오는 중…</p> : historyError ? <p role="alert" className="mt-3 text-sm">이력을 불러오지 못했습니다. 다시 시도해주세요.</p> : history.length === 0 ? <p className="mt-3 text-sm">표시할 이력이 없습니다.</p> :
+      {historyBusy ? <p role="status" className="mt-3 text-sm">이력을 불러오는 중…</p> : historyError ? <p role="alert" className="mt-3 text-sm">이력을 불러오지 못했습니다. 다시 시도해 주세요.</p> : history.length === 0 ? <p className="mt-3 text-sm">표시할 이력이 없습니다.</p> :
         <ol className="mt-3 space-y-3">{history.map((revision) => <li key={revision.version} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
-          <p className="font-semibold">버전 {revision.version} · {revision.action === "baseline" ? "기존 기록 기준값" : revision.action === "create" ? "최초 저장" : "수정"}</p>
+          <p className="font-semibold">버전 {revision.version} · {revision.action === "baseline" ? "처음 가져온 값" : revision.action === "create" ? "최초 저장" : "수정"}</p>
           <p className="mt-1 text-xs text-slate-500">서버 기록 시각: {timeLabel(revision.recorded_at)}</p>
-          <p className="mt-1 break-all text-xs text-slate-500">수정 계정 ID: {revision.actor_id ?? "과거 기록이라 확인 불가"}</p>
+          <p className="mt-1 break-all text-xs text-slate-500">수정한 사람 ID: {revision.actor_id ?? "과거 기록이라 확인 불가"}</p>
           <details className="mt-2"><summary className="cursor-pointer text-teal-700">이 버전의 관찰 내용</summary>
             <dl className="mt-2 grid gap-2 sm:grid-cols-2">{observationFields.map((field) => <div key={field.id}><dt className="text-xs text-slate-500">{field.title}</dt><dd>{revision.snapshot[field.id] ?? "기록 없음"}</dd></div>)}</dl>
           </details>
