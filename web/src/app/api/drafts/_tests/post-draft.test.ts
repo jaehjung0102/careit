@@ -190,3 +190,14 @@ for (const phase of ["authenticate", "authorizeResident"] as const) {
     assert.equal(JSON.stringify(body).includes("private-token-or-db-detail"), false); assert.equal(calls, 0);
   });
 }
+
+test("draft generation preserves mixed-case team resident IDs", async () => {
+  const input = generationInput("가상 시연 기록입니다.");
+  const resident = "demo-team-Test-201";
+  input.observation.resident_id = resident;
+  const response = await createPostDraft(dependencies({
+    authorizeResident: async (_, id) => { assert.equal(id, resident); },
+  }))(request(input));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data.resident_id, resident);
+});
