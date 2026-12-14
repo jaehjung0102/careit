@@ -55,7 +55,10 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--background); color: var(--foreground); font-family: var(--font-sans); letter-spacing: -0.01em; }
-a:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--color-teal-400); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--color-teal-400); outline-offset: 3px; }
+/* 입력 칸: 마우스를 올리거나 입력 중일 때 테두리를 포인트 색으로 */
+input:not([type="checkbox"]):not([type="radio"]):not(:disabled):hover, select:not(:disabled):hover, textarea:not(:disabled):hover { border-color: var(--color-teal-300); }
+input:not([type="checkbox"]):not([type="radio"]):focus, select:focus, textarea:focus { border-color: var(--color-teal-500); }
 .nav-link { display: flex; align-items: center; gap: 13px; border-radius: 8px; padding: 12px 14px; color: var(--color-slate-600); font-size: 14px; font-weight: 500; }
 .nav-link:hover { background: var(--color-teal-50); color: var(--color-teal-800); }
 .panel { border-radius: 16px; background: white; }

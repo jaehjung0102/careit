@@ -153,7 +153,7 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
           {group.fields.map((field) => <label key={field.id} className="block text-sm">{field.title}
             <span className="mt-1 block text-xs text-slate-500">현재 값: {base[field.id] ?? "기존 기록에 없음"}</span>
             <select value={draft[field.id]} onChange={(event) => { setDraft((previous) => ({ ...previous, [field.id]: event.target.value })); setConfirmed(false); }}
-              className="mt-1 min-h-11 w-full rounded-lg border border-slate-200 bg-white px-2">
+              className="mt-1 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3">
               <option value="" disabled>기존 기록에 없음</option>
               {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
             </select>
@@ -173,7 +173,7 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
     {historyOpen && <section className="mt-4 rounded-xl bg-slate-50 p-4" aria-label="수정 이력">
       <div className="flex items-center justify-between gap-2"><h4 className="font-bold">수정 이력</h4><button type="button" className="text-link text-sm" disabled={historyBusy} onClick={() => void loadHistory()}>새로고침</button></div>
       {historyBusy ? <p role="status" className="mt-3 text-sm">이력을 불러오는 중…</p> : historyError ? <p role="alert" className="mt-3 text-sm">이력을 불러오지 못했습니다. 다시 시도해 주세요.</p> : history.length === 0 ? <p className="mt-3 text-sm">표시할 이력이 없습니다.</p> :
-        <ol className="mt-3 space-y-3">{history.map((revision) => <li key={revision.version} className="rounded-lg border border-slate-200 bg-white p-3 text-sm">
+        <ol className="mt-3 space-y-3">{history.map((revision) => <li key={revision.version} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
           <p className="font-semibold">버전 {revision.version} · {revision.action === "baseline" ? "처음 가져온 값" : revision.action === "create" ? "최초 저장" : "수정"}</p>
           <p className="mt-1 text-xs text-slate-500">서버 기록 시각: {timeLabel(revision.recorded_at)}</p>
           <p className="mt-1 break-all text-xs text-slate-500">수정한 사람 ID: {revision.actor_id ?? "과거 기록이라 확인 불가"}</p>
