@@ -212,7 +212,7 @@ export function HandoverCreateForm() {
             {busy ? "보내는 중…" : error?.retryable ? "다시 보내기" : "인계 보내기"}
           </button>
         </div>
-        <p className="text-right text-xs text-slate-400">예시 데이터 · 실제 인계 API 연결 전이라 이 브라우저 탭에만 저장돼요.</p>
+        <p className="text-right text-xs text-slate-400">예시 데이터예요. 아직 서버에 저장되지 않고 이 브라우저 탭에만 남아요.</p>
       </form>
     </div>
   );

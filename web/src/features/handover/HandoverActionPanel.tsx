@@ -109,7 +109,7 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" onClick={() => submit(error.retry!)} disabled={busy !== null}
                     className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-                    같은 요청 다시 보내기
+                    같은 내용으로 다시 보내기
                   </button>
                   {error.retry.action !== "acknowledge" && error.retry.action !== "start" && (
                     <button type="button" onClick={editAfterFailure} disabled={busy !== null}

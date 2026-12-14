@@ -1,3 +1,4 @@
+import { withHonorific } from "@/components/honorific";
 import { StatusBadge } from "@/components/ui";
 import {
   CONTEXT_LABEL, EXCLUDED_REASONS, METRIC_LABEL, OUT_OF_SCOPE_REASONS, REASON_LABEL, STATUS_DISPLAY,
@@ -12,7 +13,7 @@ export function ChangeCard({ name, room, observedLabel, data }: {
   return (
     <li className="rounded-2xl border border-slate-100 p-4 sm:p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <strong className="min-w-0 break-keep text-sm text-slate-900 sm:text-base">{name} 어르신 · {room}</strong>
+        <strong className="min-w-0 break-keep text-sm text-slate-900 sm:text-base">{withHonorific(name)} · {room}</strong>
         <span className="text-xs text-slate-500">{observedLabel}</span>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -21,7 +22,7 @@ export function ChangeCard({ name, room, observedLabel, data }: {
       </div>
       <ContextBlock items={data.context} />
       <p className="mt-3 text-[11px] leading-4 text-slate-400">
-        {data.access_scope === "author_only" ? "내가 작성한 기록끼리만 비교했어요." : "시설에서 볼 수 있는 기록을 비교했어요."}
+        {data.access_scope === "author_only" ? "내가 작성한 기록끼리만 비교했어요." : "우리 시설 기록과 비교했어요."}
         {" "}평가 시각 {kstDateTime(data.evaluated_at)}
       </p>
     </li>

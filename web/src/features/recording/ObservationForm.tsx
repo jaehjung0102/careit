@@ -1,5 +1,6 @@
 "use client";
 
+import { withHonorific } from "@/components/honorific";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { residents as demoResidents } from "@/lib/mock/dashboard";
@@ -98,7 +99,7 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
 
   function finishSaved(record: Observation, fromApproval = false) {
     setRecords((previous) => [record, ...previous.filter((item) => item.id !== record.id)].slice(0, 30));
-    setMessage(fromApproval ? "관찰 원문과 확인한 AI 문장을 함께 저장했습니다." : "Supabase에 관찰 기록을 저장했습니다.");
+    setMessage(fromApproval ? "관찰 원문과 확인한 AI 문장을 함께 저장했습니다." : "관찰 기록을 저장했습니다.");
     setAnswers({});
     setConfirmed(false);
     setInputVersion((previous) => previous + 1);
@@ -137,11 +138,11 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
       } catch (error) {
         const code = error instanceof Error ? error.message : "SERVICE_UNAVAILABLE";
         if (code === "VERSION_CONFLICT" || code === "IDEMPOTENCY_CONFLICT") setCreateConflict(true);
-        setMessage(code === "UNAUTHENTICATED" ? "로그인이 만료되었습니다. 다시 로그인한 뒤 같은 요청으로 저장해주세요."
-          : code === "DEPENDENCY_NOT_READY" ? "승인 저장 기능의 DB 연결이 아직 준비되지 않았습니다. 입력은 유지됩니다."
+        setMessage(code === "UNAUTHENTICATED" ? "로그인이 만료되었습니다. 다시 로그인한 뒤 같은 내용으로 저장해 주세요."
+          : code === "DEPENDENCY_NOT_READY" ? "승인 저장 기능을 아직 사용할 수 없습니다. 입력은 유지됩니다."
           : code === "FORBIDDEN" || code === "NOT_FOUND" ? "이 어르신의 기록을 저장할 권한이 없습니다. 입력은 유지됩니다."
-          : code === "VERSION_CONFLICT" || code === "IDEMPOTENCY_CONFLICT" ? "기록 버전이 달라졌습니다. 저장된 기록을 확인해주세요."
-          : "저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도해주세요. 입력은 유지됩니다.");
+          : code === "VERSION_CONFLICT" || code === "IDEMPOTENCY_CONFLICT" ? "기록 버전이 달라졌습니다. 저장된 기록을 확인해 주세요."
+          : "저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장해 주세요. 입력은 유지됩니다.");
       } finally {
         inFlight.current = false;
         setSaving(false);
@@ -158,19 +159,19 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
       const failure = error as { code?: string; message?: string };
       if (failure?.message === "GitHub 로그인이 필요합니다." || failure?.code === "PT401") {
         setPendingCreate(null);
-        setMessage("로그인이 만료되었습니다. 다시 로그인한 뒤 저장해주세요. 선택한 내용은 유지됩니다.");
+        setMessage("로그인이 만료되었습니다. 다시 로그인한 뒤 저장해 주세요. 선택한 내용은 유지됩니다.");
       } else if (failure?.code === "PT409" && failure?.message === "IDEMPOTENCY_CONFLICT") {
         setCreateConflict(true);
-        setMessage("같은 요청 번호에 다른 내용이 저장돼 있습니다. 서버 기록을 확인해주세요. 자동으로 새 기록을 만들지 않습니다.");
+        setMessage("같은 저장 요청으로 다른 내용이 이미 저장돼 있습니다. 저장한 기록을 확인해 주세요. 새 기록은 자동으로 만들지 않습니다.");
       } else if (failure?.code === "PT403" || failure?.code === "PT404") {
         setPendingCreate(null);
-        setMessage("이 어르신의 기록을 저장할 권한이 없습니다. 팀 소속을 확인해주세요. 선택한 내용은 유지됩니다.");
+        setMessage("이 어르신의 기록을 저장할 권한이 없습니다. 팀 소속을 확인해 주세요. 선택한 내용은 유지됩니다.");
       } else if (failure?.code === "PT422") {
         setPendingCreate(null);
         requestId.current = null;
-        setMessage("입력 내용을 확인해주세요. 선택한 내용은 유지됩니다.");
+        setMessage("입력 내용을 확인해 주세요. 선택한 내용은 유지됩니다.");
       } else {
-        setMessage("저장 결과를 확인하지 못했습니다. 같은 요청으로 다시 시도하거나 기록 목록을 새로고침해 확인해주세요. 선택한 내용은 유지됩니다.");
+        setMessage("저장 결과를 확인하지 못했습니다. 같은 내용으로 다시 저장하거나 기록 목록을 새로고침해 확인해 주세요. 선택한 내용은 유지됩니다.");
       }
     } finally {
       inFlight.current = false;
@@ -188,9 +189,9 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
         && record.team_id === (pendingCreate.team_id ?? null)
         && observationFields.every(({ id }) => record[id] === pendingCreate[id]);
       if (same) finishSaved(record);
-      else setMessage("같은 요청 번호의 기록이 있지만 내용이 다릅니다. 기록 목록을 확인한 뒤 다시 시작해주세요.");
+      else setMessage("같은 저장 요청의 기록이 있지만 내용이 다릅니다. 기록 목록을 확인한 뒤 다시 시작해 주세요.");
     } catch {
-      setMessage("서버에서 아직 이 요청 번호의 기록을 확인하지 못했습니다. 같은 요청을 다시 시도해주세요.");
+      setMessage("아직 저장된 기록을 찾지 못했습니다. 같은 내용으로 다시 저장해 주세요.");
     } finally {
       inFlight.current = false;
       setSaving(false);
@@ -199,7 +200,7 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
 
   return <>
     <section className="panel p-5 sm:p-6">
-      <SectionTitle title="새 기록 작성" subtitle="식사 시간대와 신체·인지·정서·생활지원 상태를 버튼으로 선택해주세요." />
+      <SectionTitle title="새 기록 작성" subtitle="식사 시간대와 신체·인지·정서·생활지원 상태를 버튼으로 선택해 주세요." />
       <p className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
         이 화면은 장기요양 기록 항목을 참고한 관찰 도구입니다. 진단이 필요한 급격한 변화나 응급상황은 기록만 남기지 말고 즉시 담당자에게 보고하세요.
       </p>
@@ -246,8 +247,8 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
 
       <section aria-live="polite" aria-atomic="true" className="mt-8 rounded-2xl bg-slate-50 p-5">
         <div className="flex items-center justify-between gap-3"><h3 className="text-sm font-bold text-slate-900">기록 초안</h3><span className="text-xs text-teal-700">{selectedCount} / {observationFieldCount} 항목 선택</span></div>
-        {!resident ? <p className="mt-3 text-sm text-slate-500">먼저 어르신을 선택해주세요.</p> : <>
-          <p className="mt-3 text-sm font-semibold text-slate-700">{resident.name} 어르신</p>
+        {!resident ? <p className="mt-3 text-sm text-slate-500">먼저 어르신을 선택해 주세요.</p> : <>
+          <p className="mt-3 text-sm font-semibold text-slate-700">{withHonorific(resident.name)}</p>
           <div className="mt-4 grid gap-5 md:grid-cols-2">
             {observationGroups.map((group) => <div key={group.title}><h4 className="text-xs font-bold text-slate-500">{group.title}</h4><dl className="mt-2 grid gap-1.5 text-sm">{group.fields.map((field) => <div key={field.id} className="flex gap-3"><dt className="w-20 shrink-0 text-slate-500">{field.title}</dt><dd className={answers[field.id] ? "text-slate-800" : "text-slate-400"}>{answers[field.id] ?? "선택 전"}</dd></div>)}</dl></div>)}
           </div>
@@ -255,16 +256,16 @@ function ObservationInputs({ initialId, residents, teamId, teamRole }: Props & {
       </section>
       <label className="mt-5 flex items-center gap-3 text-sm text-slate-700"><input type="checkbox" checked={confirmed} disabled={!complete || saving || Boolean(pendingCreate || pendingApproval)} onChange={(event) => setConfirmed(event.target.checked)} className="h-5 w-5 accent-teal-600" />어르신과 {observationFieldCount}개 관찰 내용을 확인했습니다.</label>
       {voiceReview.required && !voiceReview.approved && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">음성·AI 초안을 사용했습니다. 수정한 초안을 확인해야 기록을 저장할 수 있습니다.</p>}
-      {voiceReview.busy && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">음성 녹음을 종료하는 중입니다. 변환이 끝난 뒤 초안을 확인해주세요.</p>}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><button type="button" disabled={!selectedCount || saving || voiceReview.busy || Boolean(pendingCreate || pendingApproval)} onClick={() => { setAnswers({}); resetVoiceReview(); invalidate(); }} className="button-outline disabled:cursor-not-allowed disabled:opacity-40">선택 초기화</button><div className="flex flex-wrap gap-2">{pendingCreate && <button type="button" className="button-outline" disabled={saving} onClick={() => void checkPendingCreate()}>서버 저장 상태 확인</button>}{createConflict && <button type="button" className="button-outline" disabled={saving} onClick={() => { setPendingCreate(null); setPendingApproval(null); setApprovedDraft(null); resetVoiceReview(); setCreateConflict(false); requestId.current = null; setConfirmed(false); setMessage("새 요청으로 다시 시작합니다. 선택 내용을 확인해주세요."); }}>새 요청으로 다시 시작</button>}<button type="button" disabled={!resident || !complete || !confirmed || !voiceReviewComplete || saving || createConflict || (voiceReview.required && !approvedDraft && !pendingApproval)} onClick={save} className="button-primary disabled:cursor-not-allowed disabled:opacity-40">{saving ? "저장 중…" : pendingCreate || pendingApproval ? "같은 요청 다시 시도" : "기록 저장"}</button></div></div>
+      {voiceReview.busy && <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">음성 녹음을 종료하는 중입니다. 변환이 끝난 뒤 초안을 확인해 주세요.</p>}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3"><button type="button" disabled={!selectedCount || saving || voiceReview.busy || Boolean(pendingCreate || pendingApproval)} onClick={() => { setAnswers({}); resetVoiceReview(); invalidate(); }} className="button-outline disabled:cursor-not-allowed disabled:opacity-40">선택 초기화</button><div className="flex flex-wrap gap-2">{pendingCreate && <button type="button" className="button-outline" disabled={saving} onClick={() => void checkPendingCreate()}>저장됐는지 확인</button>}{createConflict && <button type="button" className="button-outline" disabled={saving} onClick={() => { setPendingCreate(null); setPendingApproval(null); setApprovedDraft(null); resetVoiceReview(); setCreateConflict(false); requestId.current = null; setConfirmed(false); setMessage("새 기록으로 다시 시작합니다. 선택한 내용을 확인해 주세요."); }}>새 기록으로 다시 시작</button>}<button type="button" disabled={!resident || !complete || !confirmed || !voiceReviewComplete || saving || createConflict || (voiceReview.required && !approvedDraft && !pendingApproval)} onClick={save} className="button-primary disabled:cursor-not-allowed disabled:opacity-40">{saving ? "저장 중…" : pendingCreate || pendingApproval ? "같은 내용으로 다시 저장" : "기록 저장"}</button></div></div>
       {message && <p role="status" className="mt-4 rounded-xl bg-slate-50 p-4 text-sm">{message}</p>}
     </section>
 
     <section className="panel p-5 sm:p-6">
       <SectionTitle title="저장한 기록" subtitle={teamId ? "선택한 팀이 공유하는 최근 관찰 기록 30건입니다." : "현재 로그인한 계정의 개인 기록 30건입니다."} />
-      {loading ? <p className="mt-4 text-sm text-slate-500">기록을 불러오는 중…</p> : loadError ? <div className="mt-4 text-sm"><p>기록을 불러오지 못했습니다. Supabase 연결 설정을 확인해주세요.</p><button className="button-outline mt-3" onClick={reload}>다시 불러오기</button></div> : records.length === 0 ? <p className="mt-4 text-sm text-slate-500">아직 저장한 기록이 없습니다.</p> : null}
+      {loading ? <p className="mt-4 text-sm text-slate-500">기록을 불러오는 중…</p> : loadError ? <div className="mt-4 text-sm"><p>기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p><button className="button-outline mt-3" onClick={reload}>다시 불러오기</button></div> : records.length === 0 ? <p className="mt-4 text-sm text-slate-500">아직 저장한 기록이 없습니다.</p> : null}
       <div className="mt-4 space-y-3">{records.map((record) => <article key={record.id} className="rounded-xl border border-slate-200 p-4">
-        <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{residents.find((item) => item.id === record.resident_id)?.name ?? "어르신"} 어르신 · {record.meal_period ?? "기존 기록"}</strong><time className="text-xs text-slate-500" dateTime={record.created_at}>{new Date(record.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></div>
+        <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{withHonorific(residents.find((item) => item.id === record.resident_id)?.name)} · {record.meal_period ?? "기존 기록"}</strong><time className="text-xs text-slate-500" dateTime={record.created_at}>{new Date(record.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></div>
         <div className="mt-4 grid gap-5 md:grid-cols-2">{observationGroups.map((group) => <div key={group.title}><h4 className="text-xs font-bold text-slate-500">{group.title}</h4><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{group.fields.map((field) => <div key={field.id}><dt className="text-xs text-slate-500">{field.title}</dt><dd>{record[field.id] ?? "기존 기록에 없음"}</dd></div>)}</dl></div>)}</div>
         <ObservationRevisionPanel record={record} canEdit={Boolean(user && (record.author_id === user.id || (teamId && teamRole === "admin" && record.team_id === teamId)))} onUpdated={(updated) => setRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item))} />
         {teamId && <ApprovedDraftRecord id={record.id} />}

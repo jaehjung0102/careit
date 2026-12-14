@@ -169,7 +169,7 @@ export async function submitHandoverPatch(id: string, body: unknown): Promise<Ha
     const previous = s.requests[key];
     if (previous) {
       // 응답을 못 받아 같은 요청을 다시 보낸 경우: 동작을 반복하지 않고 현재 인계와 최초 이벤트를 돌려준다.
-      if (previous.payload !== payload) throw new HandoverError("IDEMPOTENCY_CONFLICT", "같은 요청 ID에 다른 내용이 있어요.");
+      if (previous.payload !== payload) throw new HandoverError("IDEMPOTENCY_CONFLICT", "같은 요청으로 다른 내용이 이미 저장됐어요.");
       return { ok: true, data: { handover: target, event: previous.event }, replayed: true };
     }
     const change = applyHandoverPatch(target, patch, s.actorId, new Date(), crypto.randomUUID());

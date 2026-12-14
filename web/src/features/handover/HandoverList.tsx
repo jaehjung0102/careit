@@ -53,7 +53,7 @@ export function HandoverBoard() {
           <SectionTitle title="인계 목록" subtitle="담당자·기한·진행 상태를 확인하세요. (예시 데이터)" />
         </div>
 
-        <div className="flex gap-2 overflow-x-auto px-5 pb-4 sm:px-6" role="tablist" aria-label="상태별 보기">
+        <div className="no-scrollbar flex gap-2 overflow-x-auto px-5 pb-4 sm:px-6" role="tablist" aria-label="상태별 보기">
           {tabs.map((t) => (
             <button
               key={t.key}
