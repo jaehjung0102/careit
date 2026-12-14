@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import type { VoiceInputs } from "./recordingDraft";
 import { requestDraft, DraftClientError } from "@/lib/ai/drafts/client-request";
 import { FIELD_OPTIONS, type DraftInput, type ObservationField } from "@/lib/ai/drafts/input";
 import { isCurrentRecognition, makeVoiceReviewState } from "./voiceRecordingState.mjs";
@@ -56,6 +57,9 @@ type VoiceDraftPanelProps = {
   onInputChange: () => void;
   onApprovedDraft: (snapshot: { input: DraftInput; approved_text: string } | null) => void;
   onReviewChange: (state: ReviewState) => void;
+  initialVoice?: VoiceInputs | null;
+  onVoiceChange: (value: VoiceInputs) => void;
+  onDraftFailure: (failed: boolean) => void;
 };
 
 function getSpeechRecognitionConstructor() {
@@ -93,30 +97,33 @@ export default function VoiceDraftPanel({
   onInputChange,
   onApprovedDraft,
   onReviewChange,
+  initialVoice,
+  onVoiceChange,
+  onDraftFailure,
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
   const [iosDevice, setIosDevice] = useState(false);
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
-  const [transcript, setTranscript] = useState("");
+  const [transcript, setTranscript] = useState(initialVoice?.transcript ?? "");
   const [draft, setDraft] = useState("");
   const [draftMode, setDraftMode] = useState<"llm" | "template" | null>(null);
   const [draftVersion, setDraftVersion] = useState<number | null>(null);
   const [approved, setApproved] = useState(false);
   const [error, setError] = useState("");
-  const [observedAt, setObservedAt] = useState(localDateTime);
-  const [walkingObservation, setWalkingObservation] = useState("");
-  const [waterBasis, setWaterBasis] = useState<"none" | "event" | "daily_total" | "cumulative_cutoff">("none");
-  const [waterMl, setWaterMl] = useState("");
-  const [waterDate, setWaterDate] = useState(() => localDateTime().slice(0, 10));
-  const [waterComplete, setWaterComplete] = useState(false);
-  const [demoConfirmed, setDemoConfirmed] = useState(false);
+  const [observedAt, setObservedAt] = useState(initialVoice?.observedAt ?? localDateTime);
+  const [walkingObservation, setWalkingObservation] = useState(initialVoice?.walkingObservation ?? "");
+  const [waterBasis, setWaterBasis] = useState<VoiceInputs["waterBasis"]>(initialVoice?.waterBasis ?? "none");
+  const [waterMl, setWaterMl] = useState(initialVoice?.waterMl ?? "");
+  const [waterDate, setWaterDate] = useState(initialVoice?.waterDate ?? localDateTime().slice(0, 10));
+  const [waterComplete, setWaterComplete] = useState(initialVoice?.waterComplete ?? false);
+  const [demoConfirmed, setDemoConfirmed] = useState(initialVoice?.demoConfirmed ?? false);
   const [generating, setGenerating] = useState(false);
   const requestSequence = useRef(0);
   const draftInputRef = useRef<DraftInput | null>(null);
   const versionRef = useRef(inputVersion);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const transcriptBeforeRecording = useRef("");
-  const transcriptRef = useRef("");
+  const transcriptRef = useRef(initialVoice?.transcript ?? "");
   const draftRef = useRef("");
   const noResultTimer = useRef<number | null>(null);
   const preparationTimer = useRef<number | null>(null);
@@ -129,6 +136,10 @@ export default function VoiceDraftPanel({
   const listening = recordingPhase === "listening";
 
   useEffect(() => { versionRef.current = inputVersion; }, [inputVersion]);
+
+  useEffect(() => {
+    onVoiceChange({ transcript, observedAt, walkingObservation, waterBasis, waterMl, waterDate, waterComplete, demoConfirmed });
+  }, [transcript, observedAt, walkingObservation, waterBasis, waterMl, waterDate, waterComplete, demoConfirmed, onVoiceChange]);
 
   useEffect(() => {
     const supportCheck = window.setTimeout(() => {
@@ -161,6 +172,7 @@ export default function VoiceDraftPanel({
 
   function replaceTranscript(value: string) {
     onInputChange();
+    onDraftFailure(false);
     requestSequence.current += 1;
     setGenerating(false);
     draftInputRef.current = null;
@@ -330,6 +342,7 @@ export default function VoiceDraftPanel({
   function changeExtra(change: () => void) {
     change();
     onInputChange();
+    onDraftFailure(false);
     requestSequence.current += 1;
     setGenerating(false);
     draftInputRef.current = null;
@@ -374,6 +387,7 @@ export default function VoiceDraftPanel({
     const sequence = ++requestSequence.current;
     setGenerating(true);
     setError("");
+    onDraftFailure(false);
     setApproved(false);
     onApprovedDraft(null);
     publishReview(true, false, true);
@@ -387,10 +401,12 @@ export default function VoiceDraftPanel({
       setDraft(result.data.draft_text);
       setDraftMode(result.data.generation_mode);
       setDraftVersion(versionRef.current);
+      onDraftFailure(false);
       publishReview(true, false, false);
     } catch (failure) {
       if (requestSequence.current !== sequence) return;
       setError(failure instanceof DraftClientError ? failure.failure.message : "초안을 만들지 못했습니다. 다시 시도해 주세요.");
+      onDraftFailure(true);
       publishReview(true, false, false);
     } finally {
       if (requestSequence.current === sequence) setGenerating(false);
@@ -430,6 +446,7 @@ export default function VoiceDraftPanel({
     setDraftVersion(null);
     setApproved(false);
     setError("");
+    onDraftFailure(false);
     publishReview(false, false, false);
   }
 
