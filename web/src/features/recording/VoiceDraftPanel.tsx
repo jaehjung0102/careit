@@ -1,6 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { requestDraft, DraftClientError } from "@/lib/ai/drafts/client-request";
+import { FIELD_OPTIONS, type DraftInput, type ObservationField } from "@/lib/ai/drafts/input";
 import { isCurrentRecognition, makeVoiceReviewState } from "./voiceRecordingState.mjs";
 
 type ReviewState = {
@@ -47,8 +50,11 @@ type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type VoiceDraftPanelProps = {
   disabled: boolean;
   inputVersion: number;
-  residentName?: string;
-  selectedSummary: string;
+  residentId?: string;
+  answers: Partial<Record<ObservationField, string>>;
+  canGenerate: boolean;
+  onInputChange: () => void;
+  onApprovedDraft: (snapshot: { input: DraftInput; approved_text: string } | null) => void;
   onReviewChange: (state: ReviewState) => void;
 };
 
@@ -69,18 +75,23 @@ function speechErrorMessage(error: string) {
   return "음성 변환을 완료하지 못했습니다. 다시 시도하거나 직접 입력해주세요.";
 }
 
-function makeExampleDraft(residentName: string | undefined, selectedSummary: string, transcript: string) {
-  const subject = residentName ? `${residentName} 어르신` : "선택한 어르신";
-  const buttonSentence = selectedSummary ? `버튼 관찰 결과는 ${selectedSummary}입니다.` : "버튼 관찰 결과는 아직 선택되지 않았습니다.";
-  const voiceSentence = transcript.trim() ? `추가 음성 메모는 “${transcript.trim()}”입니다.` : "추가 음성 메모는 없습니다.";
-  return `${subject}의 관찰 기록 초안입니다. ${buttonSentence} ${voiceSentence}`;
+function localDateTime() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function draftFields(answers: VoiceDraftPanelProps["answers"]): DraftInput["observation"]["fields"] {
+  return Object.fromEntries(Object.keys(FIELD_OPTIONS).map((key) => [key, answers[key as ObservationField] ?? null])) as DraftInput["observation"]["fields"];
 }
 
 export default function VoiceDraftPanel({
   disabled,
   inputVersion,
-  residentName,
-  selectedSummary,
+  residentId,
+  answers,
+  canGenerate,
+  onInputChange,
+  onApprovedDraft,
   onReviewChange,
 }: VoiceDraftPanelProps) {
   const [supported, setSupported] = useState<boolean | null>(null);
@@ -88,9 +99,21 @@ export default function VoiceDraftPanel({
   const [recordingPhase, setRecordingPhase] = useState<RecordingPhase>("idle");
   const [transcript, setTranscript] = useState("");
   const [draft, setDraft] = useState("");
+  const [draftMode, setDraftMode] = useState<"llm" | "template" | null>(null);
   const [draftVersion, setDraftVersion] = useState<number | null>(null);
   const [approved, setApproved] = useState(false);
   const [error, setError] = useState("");
+  const [observedAt, setObservedAt] = useState(localDateTime);
+  const [walkingObservation, setWalkingObservation] = useState("");
+  const [waterBasis, setWaterBasis] = useState<"none" | "event" | "daily_total" | "cumulative_cutoff">("none");
+  const [waterMl, setWaterMl] = useState("");
+  const [waterDate, setWaterDate] = useState(() => localDateTime().slice(0, 10));
+  const [waterComplete, setWaterComplete] = useState(false);
+  const [demoConfirmed, setDemoConfirmed] = useState(false);
+  const [generating, setGenerating] = useState(false);
+  const requestSequence = useRef(0);
+  const draftInputRef = useRef<DraftInput | null>(null);
+  const versionRef = useRef(inputVersion);
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
   const transcriptBeforeRecording = useRef("");
   const transcriptRef = useRef("");
@@ -104,6 +127,8 @@ export default function VoiceDraftPanel({
   const approvalIsCurrent = approved && !stale;
   const recordingBusy = recordingPhase !== "idle";
   const listening = recordingPhase === "listening";
+
+  useEffect(() => { versionRef.current = inputVersion; }, [inputVersion]);
 
   useEffect(() => {
     const supportCheck = window.setTimeout(() => {
@@ -120,6 +145,7 @@ export default function VoiceDraftPanel({
       const recognition = recognitionRef.current;
       recognitionRef.current = null;
       recognition?.abort();
+      requestSequence.current += 1;
     };
   }, []);
 
@@ -129,14 +155,20 @@ export default function VoiceDraftPanel({
 
   function markForReview(busy = recordingBusy) {
     setApproved(false);
+    onApprovedDraft(null);
     publishReview(true, false, busy);
   }
 
   function replaceTranscript(value: string) {
+    onInputChange();
+    requestSequence.current += 1;
+    setGenerating(false);
+    draftInputRef.current = null;
     transcriptRef.current = value;
     setTranscript(value);
     draftRef.current = "";
     setDraft("");
+    setDraftMode(null);
     setDraftVersion(null);
     setError("");
     if (value.trim()) markForReview(false);
@@ -165,6 +197,7 @@ export default function VoiceDraftPanel({
       setTranscript("");
       draftRef.current = "";
       setDraft("");
+      setDraftMode(null);
       setDraftVersion(null);
       setApproved(false);
     }
@@ -179,6 +212,10 @@ export default function VoiceDraftPanel({
         .replace(/\s+/g, " ")
         .trim();
       const nextTranscript = [transcriptBeforeRecording.current, spoken].filter(Boolean).join(" ");
+      onInputChange();
+      requestSequence.current += 1;
+      setGenerating(false);
+      draftInputRef.current = null;
       transcriptRef.current = nextTranscript;
       setTranscript(nextTranscript);
       draftRef.current = "";
@@ -290,20 +327,80 @@ export default function VoiceDraftPanel({
     recognition.stop();
   }
 
-  function createDraft() {
-    if (recordingBusy) return;
-    const nextDraft = makeExampleDraft(residentName, selectedSummary, transcript);
-    draftRef.current = nextDraft;
-    setDraft(nextDraft);
-    setDraftVersion(inputVersion);
-    setApproved(false);
+  function changeExtra(change: () => void) {
+    change();
+    onInputChange();
+    requestSequence.current += 1;
+    setGenerating(false);
+    draftInputRef.current = null;
+    draftRef.current = "";
+    setDraft("");
+    setDraftMode(null);
+    setDraftVersion(null);
+    if (transcriptRef.current.trim()) markForReview(false);
+    else publishReview(false, false, false);
+  }
+
+  function buildInput(): DraftInput | null {
+    if (!residentId || !observedAt) return null;
+    const timestamp = new Date(observedAt).toISOString();
+    let water: DraftInput["observation"]["water_measurement"] = null;
+    if (waterBasis !== "none") {
+      if (waterMl !== "" && (!/^\d+$/.test(waterMl) || !Number.isSafeInteger(Number(waterMl)))) return null;
+      const ml = waterMl === "" ? null : Number(waterMl);
+      if (waterBasis === "event") water = { basis: "event", ml, observed_at: timestamp };
+      else {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(waterDate)) return null;
+        const start = `${waterDate}T00:00:00+09:00`;
+        const nextDay = new Date(Date.parse(`${waterDate}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
+        water = { basis: waterBasis, ml, period_start_at: start,
+          period_end_at: waterBasis === "daily_total" ? `${nextDay}T00:00:00+09:00` : `${waterDate}T18:00:00+09:00`,
+          coverage_complete: waterComplete };
+      }
+    }
+    return { input_revision: inputVersion + 1, observation: {
+      schema_version: 3, resident_id: residentId, observed_at: timestamp,
+      fields: draftFields(answers), water_measurement: water,
+      walking_observation: walkingObservation ? walkingObservation as DraftInput["observation"]["walking_observation"] : null,
+      source_text: transcript,
+    } };
+  }
+
+  async function createDraft() {
+    if (recordingBusy || generating || !canGenerate || !demoConfirmed) return;
+    let input: DraftInput | null;
+    try { input = buildInput(); } catch { input = null; }
+    if (!input) { setError("관찰 시각과 수분 측정값을 확인해주세요."); return; }
+    const sequence = ++requestSequence.current;
+    setGenerating(true);
     setError("");
-    publishReview(true, false, false);
+    setApproved(false);
+    onApprovedDraft(null);
+    publishReview(true, false, true);
+    try {
+      const { data: { session } } = await createClient().auth.getSession();
+      if (!session || session.user.is_anonymous) throw new DraftClientError("UNAUTHENTICATED");
+      const result = await requestDraft(input, session.access_token);
+      if (requestSequence.current !== sequence || versionRef.current !== input.input_revision - 1) return;
+      draftInputRef.current = input;
+      draftRef.current = result.data.draft_text;
+      setDraft(result.data.draft_text);
+      setDraftMode(result.data.generation_mode);
+      setDraftVersion(versionRef.current);
+      publishReview(true, false, false);
+    } catch (failure) {
+      if (requestSequence.current !== sequence) return;
+      setError(failure instanceof DraftClientError ? failure.failure.message : "초안을 만들지 못했습니다. 다시 시도해주세요.");
+      publishReview(true, false, false);
+    } finally {
+      if (requestSequence.current === sequence) setGenerating(false);
+    }
   }
 
   function approveDraft() {
-    if (recordingBusy || !draft.trim() || stale) return;
+    if (recordingBusy || !draft.trim() || stale || !draftInputRef.current) return;
     setApproved(true);
+    onApprovedDraft({ input: structuredClone(draftInputRef.current), approved_text: draft });
     publishReview(true, true, false);
   }
 
@@ -314,6 +411,11 @@ export default function VoiceDraftPanel({
     if (preparationTimer.current) window.clearTimeout(preparationTimer.current);
     preparationTimer.current = null;
     preparationId.current += 1;
+    requestSequence.current += 1;
+    onInputChange();
+    onApprovedDraft(null);
+    draftInputRef.current = null;
+    setGenerating(false);
     if (utteranceRef.current) window.speechSynthesis.cancel();
     utteranceRef.current = null;
     const recognition = recognitionRef.current;
@@ -324,6 +426,7 @@ export default function VoiceDraftPanel({
     setTranscript("");
     draftRef.current = "";
     setDraft("");
+    setDraftMode(null);
     setDraftVersion(null);
     setApproved(false);
     setError("");
@@ -334,9 +437,9 @@ export default function VoiceDraftPanel({
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h3 id="voice-draft-title" className="text-sm font-bold text-slate-900">음성 입력·AI 초안 검토</h3>
-        <p className="mt-1 text-xs leading-5 text-slate-600">음성 결과를 직접 고친 뒤 예시 초안을 만들고 확인해주세요. 버튼 입력만 사용할 수도 있습니다.</p>
+        <p className="mt-1 text-xs leading-5 text-slate-600">가상 시연 기록의 관찰 원문을 확인하고 AI 초안을 생성할 수 있습니다. 버튼 입력만 사용할 수도 있습니다.</p>
       </div>
-      <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-teal-700">AI API 연결 전 · MOCK</span>
+      <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-teal-700">AI 초안 · 확인 후 저장</span>
     </div>
 
     <div className="mt-5 flex flex-wrap gap-2">
@@ -353,6 +456,7 @@ export default function VoiceDraftPanel({
       <textarea
         id="voice-transcript"
         value={transcript}
+        maxLength={2000}
         disabled={disabled || recordingBusy}
         onChange={(event) => replaceTranscript(event.target.value)}
         placeholder="음성 결과가 여기에 표시됩니다. 지원하지 않는 브라우저에서는 직접 입력해주세요."
@@ -361,8 +465,17 @@ export default function VoiceDraftPanel({
     </label>
     <p className="mt-2 text-xs text-slate-500">숫자·단위·부정 표현을 반드시 원래 관찰과 대조해주세요. 음성 오류가 있어도 버튼 선택과 작성 중인 문장은 유지됩니다.</p>
 
-    <button type="button" onClick={createDraft} disabled={disabled || recordingBusy || (!transcript.trim() && !selectedSummary)} className="button-outline mt-4 disabled:cursor-not-allowed disabled:opacity-40">
-      AI 초안 예시 만들기
+    <div className="mt-5 grid gap-4 sm:grid-cols-2">
+      <label className="text-sm font-semibold">관찰 시각<input type="datetime-local" value={observedAt} disabled={disabled || generating} onChange={(event) => changeExtra(() => setObservedAt(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label>
+      <label className="text-sm font-semibold">별도 보행 관찰<select value={walkingObservation} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWalkingObservation(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="">미관찰</option><option>평소와 같음</option><option>휘청거림</option><option>휘청거림 없음</option></select></label>
+      <label className="text-sm font-semibold">수분 정량 측정<select value={waterBasis} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterBasis(event.target.value as typeof waterBasis))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3"><option value="none">측정하지 않음</option><option value="event">한 번 섭취량</option><option value="daily_total">하루 총량</option><option value="cumulative_cutoff">18시까지 누적량</option></select></label>
+      {waterBasis !== "none" && <label className="text-sm font-semibold">측정량 (mL, 모르면 비움)<input type="number" min="0" step="1" value={waterMl} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterMl(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label>}
+      {(waterBasis === "daily_total" || waterBasis === "cumulative_cutoff") && <><label className="text-sm font-semibold">측정 날짜 (한국 시간)<input type="date" value={waterDate} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterDate(event.target.value))} className="mt-2 min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3" /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={waterComplete} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterComplete(event.target.checked))} />해당 기간의 측정이 모두 끝났습니다.</label></>}
+    </div>
+    {!canGenerate && <p className="mt-3 text-xs text-amber-800">AI 초안을 만들려면 팀 소속 어르신과 17개 관찰 항목을 선택해주세요.</p>}
+    <label className="mt-5 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={demoConfirmed} disabled={disabled || generating} onChange={(event) => setDemoConfirmed(event.target.checked)} className="mt-0.5" />가상 시연 데이터이며 실제 어르신 정보가 아님을 확인했습니다.</label>
+    <button type="button" onClick={() => void createDraft()} disabled={disabled || recordingBusy || generating || !canGenerate || !demoConfirmed || !residentId} className="button-outline mt-4 disabled:cursor-not-allowed disabled:opacity-40">
+      {generating ? "초안 생성 중…" : "AI 초안 만들기"}
     </button>
 
     {draft && <div className="mt-5 rounded-xl bg-white p-4">
@@ -370,24 +483,19 @@ export default function VoiceDraftPanel({
         <label className="text-sm font-bold text-slate-800" htmlFor="voice-draft">검토할 문장 초안</label>
         {stale ? <span className="text-xs font-bold text-amber-700">버튼 입력 변경됨 · 다시 생성 필요</span> : approvalIsCurrent ? <span className="text-xs font-bold text-teal-700">✓ 확인 완료</span> : <span className="text-xs font-bold text-amber-700">확인 전</span>}
       </div>
+      {draftMode === "template" && <p className="mt-2 text-xs text-amber-800">AI 연결이 원활하지 않아 관찰 항목으로 만든 기본 초안을 표시합니다. 내용을 확인해주세요.</p>}
       <textarea
         id="voice-draft"
         value={draft}
-        disabled={disabled || recordingBusy}
-        onChange={(event) => {
-          draftRef.current = event.target.value;
-          setDraft(event.target.value);
-          setApproved(false);
-          publishReview(true, false, false);
-        }}
+        readOnly
         className="mt-2 min-h-32 w-full rounded-xl border border-slate-200 p-3 text-sm font-normal leading-6 text-slate-800 disabled:opacity-60"
       />
       <button type="button" onClick={approveDraft} disabled={disabled || recordingBusy || stale || !draft.trim() || approvalIsCurrent} className="button-primary mt-3 disabled:cursor-not-allowed disabled:opacity-40">
-        {approvalIsCurrent ? "초안 확인 완료" : "수정한 초안 확인"}
+        {approvalIsCurrent ? "초안 확인 완료" : "원문과 초안 확인"}
       </button>
     </div>}
 
     {error && <p role="alert" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">{error}</p>}
-    <p className="mt-4 text-xs leading-5 text-slate-500">현재 단계에서는 음성 원문과 예시 초안을 Supabase에 저장하지 않습니다. 실제 AI 변환·저장은 B2 API와 DB 계약 연결 후 추가합니다.</p>
+    <p className="mt-4 text-xs leading-5 text-slate-500">문장을 바꾸려면 관찰 원문이나 선택 항목을 수정한 뒤 초안을 다시 생성해주세요. 확인한 문장은 기록 저장 시 원문과 함께 저장됩니다.</p>
   </section>;
 }
