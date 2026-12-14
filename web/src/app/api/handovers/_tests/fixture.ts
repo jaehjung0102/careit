@@ -44,7 +44,8 @@ export function acknowledgementRequest(body: unknown = ACK_INPUT, token = "demo-
   });
 }
 
-export function fixture() {
+export function fixture(primaryResident = INPUT.resident_id, secondResident = "resident-2") {
+  const visibleResidents = [primaryResident, secondResident];
   let time = new Date("2026-11-17T09:00:00.000Z");
   let accessAllowed = true;
   const rows = new Map<string, { owner: string; original: string; handover: Handover }>();
@@ -57,7 +58,7 @@ export function fixture() {
   let failAction = false;
   function visibleRow(actorId: string, handoverId: string) {
     const row = rows.get(handoverId);
-    if (!row || !accessAllowed || !["resident-1", "resident-2"].includes(row.handover.resident_id)) return null;
+    if (!row || !accessAllowed || !visibleResidents.includes(row.handover.resident_id)) return null;
     return [row.handover.sender_id, row.handover.assignee_id, "admin"].includes(actorId) ? row : null;
   }
   const dependencies: CreateHandoverDependencies & ListHandoverDependencies & HandoverDetailDependencies = {
@@ -73,7 +74,7 @@ export function fixture() {
     },
     async authorizeCreate(actor, input) {
       if (actor.id === "family") throw new HandoverError("FORBIDDEN", "인계 작성 권한이 없습니다.");
-      if (!accessAllowed || input.resident_id !== "resident-1" || input.assignee_id !== RECIPIENT
+      if (!accessAllowed || input.resident_id !== primaryResident || input.assignee_id !== RECIPIENT
         || input.observation_ids.some((id) => id !== INPUT.observation_ids[0])) {
         throw new HandoverError("NOT_FOUND", "접근 가능한 기록 또는 담당자를 찾을 수 없습니다.");
       }
@@ -118,7 +119,7 @@ export function fixture() {
         const rowsInView = [...rows.values()].map((entry) => entry.handover)
           // Fictional access policy only: two residents in this demo facility,
           // sender/recipient access. Resident 3 represents an inaccessible facility.
-          .filter((row) => ["resident-1", "resident-2"].includes(row.resident_id)
+          .filter((row) => visibleResidents.includes(row.resident_id)
             && [row.sender_id, row.assignee_id, "admin"].includes(actor.id))
           .filter((row) => (query.resident_id === null || row.resident_id === query.resident_id)
             && (query.assignee_id === null || row.assignee_id === query.assignee_id)

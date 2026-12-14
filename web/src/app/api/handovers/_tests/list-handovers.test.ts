@@ -7,6 +7,56 @@ import { fixture, INPUT, listRequest, OTHER, RECIPIENT, request } from "./fixtur
 
 const id = (n: number) => `10000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
+test("team IDs stay case-sensitive through creation, listing and page changes", async () => {
+  const resident = "demo-team-Test-201";
+  const other = resident.toLowerCase();
+  const f = fixture(resident, other);
+  for (const n of [1, 2]) {
+    const created = await f.post(request({ ...INPUT, id: id(n), resident_id: resident }));
+    assert.equal(created.status, 201);
+    assert.equal((await created.json()).data.resident_id, resident);
+  }
+  const copy = structuredClone(f.rows.get(id(1))!);
+  copy.handover.id = id(3);
+  copy.handover.resident_id = other;
+  f.rows.set(id(3), copy);
+  const query = `resident_id=${resident}&limit=1`;
+  const first = await (await f.get(listRequest(query))).json();
+  assert.deepEqual(first.data.map((row: Handover) => row.id), [id(2)]);
+  assert.ok(first.meta.next_cursor);
+  const next = `${query}&cursor=${first.meta.next_cursor}`;
+  const second = await (await f.get(listRequest(next))).json();
+  assert.deepEqual(second.data.map((row: Handover) => row.id), [id(1)]);
+  assert.equal(second.meta.next_cursor, null);
+  assert.equal((await f.get(listRequest(next.replace(resident, other)))).status, 400);
+  const separate = await (await f.get(listRequest(`resident_id=${other}`))).json();
+  assert.deepEqual(separate.data.map((row: Handover) => row.id), [id(3)]);
+  const denied = await f.post(request({ ...INPUT, id: id(4), resident_id: other }));
+  assert.equal(denied.status, 404);
+  assert.equal(f.writes(), 2);
+});
+
+test("UUID-shaped resident IDs are text even when handover IDs are normalized", async () => {
+  const resident = "ABCDEF00-1234-4567-89AB-0123456789AB";
+  const f = fixture(resident);
+  const created = await f.post(request({ ...INPUT, id: resident, resident_id: resident }));
+  assert.equal(created.status, 201);
+  const { data } = await created.json();
+  assert.equal(data.id, resident.toLowerCase());
+  assert.equal(data.resident_id, resident);
+  assert.equal((await (await f.get(listRequest(`resident_id=${resident}`))).json()).data.length, 1);
+});
+
+test("blank and oversized resident IDs fail before reading or writing records", async () => {
+  const f = fixture();
+  for (const value of ["   ", "x".repeat(101)]) {
+    assert.equal((await f.post(request({ ...INPUT, resident_id: value }))).status, 422);
+    assert.equal((await f.get(listRequest("resident_id=" + encodeURIComponent(value)))).status, 400);
+  }
+  assert.equal(f.writes(), 0);
+  assert.equal(f.listReads(), 0);
+});
+
 async function seeded() {
   const f = fixture();
   await f.post(request());

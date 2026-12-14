@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { HANDOVER_STATUSES, HandoverError, type HandoverStatus } from "./contract";
-import { isResidentId, isUuid } from "./validation";
+import { isUuid } from "./validation";
+import { isStoredResidentId } from "../../../../lib/db/resident-id";
 
 export type HandoverListFilters = {
   resident_id: string | null;
@@ -63,13 +64,13 @@ export function parseHandoverListQuery(url: string, actorId: string): HandoverLi
   const status = params.get("status");
   const overdue = params.get("overdue");
   const limit = params.get("limit");
-  if (resident !== null && !isResidentId(resident)) invalid();
+  if (resident !== null && !isStoredResidentId(resident)) invalid();
   if (assignee !== null && !isUuid(assignee)) invalid();
   if (status !== null && !(HANDOVER_STATUSES as readonly string[]).includes(status)) invalid();
   if (overdue !== null && overdue !== "true" && overdue !== "false") invalid();
   if (limit !== null && !/^(?:[1-9][0-9]?|100)$/.test(limit)) invalid();
   const filters: HandoverListFilters = {
-    resident_id: resident?.toLowerCase() ?? null,
+    resident_id: resident,
     assignee_id: assignee?.toLowerCase() ?? null,
     status: status as HandoverStatus | null,
     overdue: overdue === null ? null : overdue === "true",

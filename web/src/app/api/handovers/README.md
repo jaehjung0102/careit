@@ -15,6 +15,7 @@
 `GET /api/handovers`는 접근 가능한 인계를 `created_at DESC, id DESC`로 반환한다. 읽기만으로 수신 확인이나 상태 변경을 하지 않는다.
 
 - 선택 조건: `resident_id`, `assignee_id`, `status`(cancelled 포함), `overdue=true|false`.
+- `resident_id`는 공백만으로 구성되지 않은 1~100자의 문자열이다. 생성·조회·다음 페이지 요청에서 저장된 대소문자를 유지한다. 인계·담당자·관찰 기록 ID는 계속 UUID로 검증한다.
 - `limit`은 기본 20, 1~100. 알 수 없는 조건·중복 query key·잘못된 값은 400이다.
 - 응답은 `data: Handover[]`와 `meta.next_cursor`. 빈 결과는 200, `data: []`, `next_cursor: null`이다. 저장 장애를 빈 결과로 바꾸지 않는다.
 - 다음 페이지가 있으면 마지막으로 반환한 행의 시각/ID로 cursor를 만든다. 다음 요청에 같은 조건과 cursor를 전달한다. 사용자, 조건 또는 limit을 바꾸면 첫 페이지부터 시작한다.
