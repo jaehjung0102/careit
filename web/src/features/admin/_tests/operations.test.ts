@@ -43,6 +43,9 @@ test("resident labels never repeat the honorific and name missing directory data
   assert.equal(residentLabel({ resident_name: "김영희", room: "201호" }), "김영희 어르신 · 201호");
   assert.equal(residentLabel({ resident_name: "가상 어르신 A", room: "201호" }), "가상 어르신 A · 201호");
   assert.equal(residentLabel({ resident_name: null, room: null }), "어르신 정보 없음 · 호실 정보 없음");
+  // 팀에 속하지 않은 개인 연습 기록은 "어르신 정보 없음" 대신 연습 기록이라고 알린다.
+  assert.equal(residentLabel({ resident_name: null, room: null, team_id: null, resident_id: "resident-2" }), "개인 연습 기록 · resident-2");
+  assert.equal(residentLabel({ resident_name: null, room: null, team_id: "t1", resident_id: "x" }), "어르신 정보 없음 · 호실 정보 없음");
 });
 
 test("one record with unknown reflection status makes the pending count unknown", () => {

@@ -23,6 +23,8 @@ export type OperationsSummaryResponse = {
 
 export type ExportRecord = {
   id: string;
+  // 실제 기록에서 null이면 팀에 속하지 않은 개인 연습 기록이다. 예시 기록에는 없다.
+  team_id?: string | null;
   resident_id: string;
   resident_name: string | null;
   room: string | null;
@@ -81,8 +83,13 @@ export function kstDay(iso: string | null): string {
 export const MISSING_TIME = "미저장";
 export const MISSING_DIRECTORY = "미등록";
 
-export const residentLabel = (r: Pick<ExportRecord, "resident_name" | "room">) =>
-  `${r.resident_name ? withHonorific(r.resident_name) : "어르신 정보 없음"} · ${r.room ?? "호실 정보 없음"}`;
+export const PRACTICE_LABEL = "개인 연습 기록";
+
+// 개인 연습 기록은 팀 어르신 목록에 없어 이름·호실이 비므로 "어르신 정보 없음" 대신 연습 기록임을 알린다.
+export const residentLabel = (r: Pick<ExportRecord, "resident_name" | "room"> & Partial<Pick<ExportRecord, "team_id" | "resident_id">>) =>
+  r.team_id === null && !r.resident_name
+    ? `${PRACTICE_LABEL}${r.resident_id ? ` · ${r.resident_id}` : ""}`
+    : `${r.resident_name ? withHonorific(r.resident_name) : "어르신 정보 없음"} · ${r.room ?? "호실 정보 없음"}`;
 
 // 기간 조건이 있을 때 관찰 시각이 없는 기록은 저장일로 대신하지 않고 빼고, 몇 건인지 따로 알린다.
 export function missingObservedCount(rows: readonly ExportRecord[], filter: ExportFilter): number {
@@ -110,7 +117,7 @@ export function summaryCards(d: OperationsSummaryResponse["data"]): SummaryCard[
       hint: why(d.overdue_handovers, "기한이 지났는데 끝나지 않은 인계", noHandovers) },
     { label: "반영 대기", value: d.pending_reflection,
       hint: why(d.pending_reflection, "기존 프로그램에 아직 옮기지 않은 기록", "반영 상태를 모르는 기록이 있어 셀 수 없어요.") },
-    { label: "오늘 저장", value: d.saved_today, hint: "오늘(서울) 돌봄잇에 저장된 기록" },
+    { label: "오늘 저장", value: d.saved_today, hint: "오늘(서울) 우리 팀 기록으로 저장된 건수예요. 개인 연습 기록은 세지 않아요." },
   ];
 }
 

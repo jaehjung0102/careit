@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { rememberReturnPath } from "@/lib/auth/return-path";
 import { createClient } from "@/lib/supabase/client";
 
 export default function GitHubSignInButton() {
@@ -11,6 +12,8 @@ export default function GitHubSignInButton() {
     setBusy(true);
     setError(false);
     try {
+      // 로그인 후 지금 보던 화면으로 돌아오게 한다.
+      rememberReturnPath(window.location.pathname + window.location.search);
       const { error: signInError } = await createClient().auth.signInWithOAuth({
         provider: "github",
         options: { redirectTo: `${window.location.origin}/auth/callback` },

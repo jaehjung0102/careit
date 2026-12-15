@@ -49,7 +49,7 @@ function describe(r: WaterComparison): string {
   const baseline = r.baseline_mean === null ? null : `이전 7일 같은 구간 유효 ${r.valid_count}일 평균 ${display(r.baseline_mean)}mL`;
   switch (r.status) {
     case "unsupported_legacy": return "수분량 또는 집계 방식이 비교 형식과 맞지 않아 비교하지 않음.";
-    case "not_aggregate": return `단일 섭취량 ${r.current_value === null ? "미확인" : `${r.current_value}mL`} 기록. 일합계 또는 같은 cutoff 누적량이 아니므로 비교하지 않음.`;
+    case "not_aggregate": return `단일 섭취량 ${r.current_value === null ? "미확인" : `${r.current_value}mL`} 기록. 하루 총량이나 같은 시각까지의 누적량이 아니므로 비교하지 않음.`;
     case "context_missing": return "수분 집계 구간 정보가 없어 비교하지 않음.";
     case "current_unknown": return `현재 수분량 미확인.${baseline ? ` ${baseline}.` : ""} 차이는 계산하지 않음.`;
     case "incomplete_period": return "현재 수분 집계 구간이 끝나지 않았거나 집계가 미완료여서 차이를 계산하지 않음.";
