@@ -311,6 +311,7 @@ function ObservationInputs({ userId, initialId, residents, teamId, teamRole }: P
         residentId={resident?.id}
         answers={answers}
         canGenerate={Boolean(teamId && complete)}
+        practiceOnly={!teamId}
         onInputChange={invalidate}
         onApprovedDraft={setApprovedDraft}
         onReviewChange={setVoiceReview}
@@ -337,12 +338,12 @@ function ObservationInputs({ userId, initialId, residents, teamId, teamRole }: P
     </section>
 
     <section className="panel p-5 sm:p-6">
-      <SectionTitle title="저장한 기록" subtitle={teamId ? "선택한 팀이 공유하는 최근 관찰 기록 30건입니다." : "현재 로그인한 계정의 개인 기록 30건입니다."} />
+      <SectionTitle title="저장한 기록" subtitle={teamId ? "선택한 팀이 공유하는 관찰 기록을 최근 30건까지 보여 줘요." : "내 계정의 개인 연습 기록을 최근 30건까지 보여 줘요."} />
       {loading ? <p className="mt-4 text-sm text-slate-500">기록을 불러오는 중…</p> : loadError ? <div className="mt-4 text-sm"><p>기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p><button className="button-outline mt-3" onClick={reload}>다시 불러오기</button></div> : records.length === 0 ? <p className="mt-4 text-sm text-slate-500">아직 저장한 기록이 없습니다.</p> : null}
       <div className="mt-4 space-y-3">{records.map((record) => <article key={record.id} className="rounded-xl border border-slate-200 p-4">
         <div className="flex flex-wrap justify-between gap-2"><strong className="text-sm">{withHonorific(residents.find((item) => item.id === record.resident_id)?.name)} · {record.meal_period ?? "기존 기록"}</strong><time className="text-xs text-slate-500" dateTime={record.created_at}>{new Date(record.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })}</time></div>
         <div className="mt-4 grid gap-5 md:grid-cols-2">{observationGroups.map((group) => <div key={group.title}><h4 className="text-xs font-bold text-slate-500">{group.title}</h4><dl className="mt-2 grid grid-cols-2 gap-2 text-sm">{group.fields.map((field) => <div key={field.id}><dt className="text-xs text-slate-500">{field.title}</dt><dd>{record[field.id] ?? "기존 기록에 없음"}</dd></div>)}</dl></div>)}</div>
-        <ObservationRevisionPanel record={record} canEdit={Boolean(record.author_id === userId || (teamId && teamRole === "admin" && record.team_id === teamId))} onUpdated={(updated) => setRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item))} />
+        <ObservationRevisionPanel record={record} currentUserId={userId} canEdit={Boolean(record.author_id === userId || (teamId && teamRole === "admin" && record.team_id === teamId))} onUpdated={(updated) => setRecords((previous) => previous.map((item) => item.id === updated.id ? updated : item))} />
         {teamId && <ApprovedDraftRecord id={record.id} />}
       </article>)}</div>
     </section>

@@ -24,7 +24,14 @@ function timeLabel(value: string) {
   return new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
 }
 
-export default function ObservationRevisionPanel({ record, canEdit, onUpdated }: {
+// 사용자 ID(UUID)를 그대로 보여 주지 않는다. 본인은 "나", 다른 사람은 앞 8자리만. 전체 ID는 마우스를 올리면 보인다.
+function personLabel(id: string | null | undefined, currentUserId?: string) {
+  if (!id) return null;
+  return currentUserId && id === currentUserId ? "나" : `팀원 ${id.slice(0, 8)}`;
+}
+
+export default function ObservationRevisionPanel({ record, canEdit, onUpdated, currentUserId }: {
+  currentUserId?: string;
   record: Observation;
   canEdit: boolean;
   onUpdated: (updated: Observation) => void;
@@ -134,8 +141,8 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
   }
 
   return <div className="mt-4 border-t border-slate-100 pt-4">
-    <p className="break-all text-xs text-slate-500">작성 계정 ID: {record.author_id} · 버전 {record.version}</p>
-    {record.updated_at && <p className="mt-1 break-all text-xs text-slate-500">마지막 수정: {timeLabel(record.updated_at)} · 수정한 사람 ID: {record.updated_by ?? "확인 불가"}</p>}
+    <p className="break-all text-xs text-slate-500"><span title={record.author_id}>작성: {personLabel(record.author_id, currentUserId)}</span> · 버전 {record.version}</p>
+    {record.updated_at && <p className="mt-1 break-all text-xs text-slate-500">마지막 수정: {timeLabel(record.updated_at)} · <span title={record.updated_by ?? undefined}>수정: {personLabel(record.updated_by, currentUserId) ?? "확인 불가"}</span></p>}
     <div className="mt-3 flex flex-wrap gap-2">
       {canEdit && !editing && <button type="button" className="button-outline" onClick={beginEdit}>기록 수정</button>}
       <button type="button" className="button-outline" onClick={() => { if (historyOpen) setHistoryOpen(false); else { setHistoryOpen(true); void loadHistory(); } }}>
@@ -176,7 +183,7 @@ export default function ObservationRevisionPanel({ record, canEdit, onUpdated }:
         <ol className="mt-3 space-y-3">{history.map((revision) => <li key={revision.version} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
           <p className="font-semibold">버전 {revision.version} · {revision.action === "baseline" ? "처음 가져온 값" : revision.action === "create" ? "최초 저장" : "수정"}</p>
           <p className="mt-1 text-xs text-slate-500">서버 기록 시각: {timeLabel(revision.recorded_at)}</p>
-          <p className="mt-1 break-all text-xs text-slate-500">수정한 사람 ID: {revision.actor_id ?? "과거 기록이라 확인 불가"}</p>
+          <p className="mt-1 break-all text-xs text-slate-500" title={revision.actor_id ?? undefined}>수정: {personLabel(revision.actor_id, currentUserId) ?? "과거 기록이라 확인 불가"}</p>
           <details className="mt-2"><summary className="cursor-pointer text-teal-700">이 버전의 관찰 내용</summary>
             <dl className="mt-2 grid gap-2 sm:grid-cols-2">{observationFields.map((field) => <div key={field.id}><dt className="text-xs text-slate-500">{field.title}</dt><dd>{revision.snapshot[field.id] ?? "기록 없음"}</dd></div>)}</dl>
           </details>

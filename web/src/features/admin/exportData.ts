@@ -15,6 +15,7 @@ export const MAX_EXPORT_PAGES = 10;
 export function toExportRecord(row: ObservationExportRow): ExportRecord {
   return {
     id: row.id,
+    team_id: row.team_id,
     resident_id: row.resident_id,
     resident_name: row.resident_name,
     room: row.room,

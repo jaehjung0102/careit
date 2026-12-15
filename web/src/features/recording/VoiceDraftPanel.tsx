@@ -54,6 +54,8 @@ type VoiceDraftPanelProps = {
   residentId?: string;
   answers: Partial<Record<ObservationField, string>>;
   canGenerate: boolean;
+  // 팀에 속하지 않은 개인 연습 기록 화면. AI 초안은 팀 어르신에게만 만들 수 있다.
+  practiceOnly?: boolean;
   onInputChange: () => void;
   onApprovedDraft: (snapshot: { input: DraftInput; approved_text: string } | null) => void;
   onReviewChange: (state: ReviewState) => void;
@@ -94,6 +96,7 @@ export default function VoiceDraftPanel({
   residentId,
   answers,
   canGenerate,
+  practiceOnly = false,
   onInputChange,
   onApprovedDraft,
   onReviewChange,
@@ -489,7 +492,9 @@ export default function VoiceDraftPanel({
       {waterBasis !== "none" && <label className="text-sm font-semibold">측정량 (mL, 모르면 비움)<input type="number" min="0" step="1" value={waterMl} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterMl(event.target.value))} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3" /></label>}
       {(waterBasis === "daily_total" || waterBasis === "cumulative_cutoff") && <><label className="text-sm font-semibold">측정 날짜 (한국 시간)<input type="date" value={waterDate} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterDate(event.target.value))} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 bg-white px-3" /></label><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={waterComplete} disabled={disabled || generating} onChange={(event) => changeExtra(() => setWaterComplete(event.target.checked))} />해당 기간의 측정이 모두 끝났습니다.</label></>}
     </div>
-    {!canGenerate && <p className="mt-3 text-xs text-amber-800">AI 초안을 만들려면 팀 소속 어르신과 17개 관찰 항목을 선택해 주세요.</p>}
+    {practiceOnly
+      ? <p className="mt-3 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-6 text-amber-900">연습용 기록에서는 AI 초안을 만들 수 없어요. AI 초안은 <a href="/team" className="font-bold underline">팀 기록</a> 화면에서 팀 어르신을 골라 만들 수 있어요. 여기서는 버튼으로 고른 관찰 항목만 저장돼요.</p>
+      : !canGenerate && <p className="mt-3 text-xs text-amber-800">AI 초안을 만들려면 팀 소속 어르신과 17개 관찰 항목을 선택해 주세요.</p>}
     <label className="mt-5 flex items-start gap-2 text-xs leading-5"><input type="checkbox" checked={demoConfirmed} disabled={disabled || generating} onChange={(event) => setDemoConfirmed(event.target.checked)} className="mt-0.5" />가상 시연 데이터이며 실제 어르신 정보가 아님을 확인했습니다.</label>
     <button type="button" onClick={() => void createDraft()} disabled={disabled || recordingBusy || generating || !canGenerate || !demoConfirmed || !residentId} className="button-outline mt-4 disabled:cursor-not-allowed disabled:opacity-40">
       {generating ? "초안 생성 중…" : "AI 초안 만들기"}

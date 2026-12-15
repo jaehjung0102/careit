@@ -152,7 +152,7 @@ export const CHANGE_CASES: ChangeCase[] = [
     response: success("resident-5", 6, [
       meal({ status: "insufficient_data", current_value: 50, baseline_mean: null, delta: null,
         evidence: [["2026-11-19", 100], ["2026-11-20", 100]],
-        summary: "이전 7일 같은 끼니의 유효 기록 2일. 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),
+        summary: "이전 7일 같은 끼니의 유효 기록 2일. 관찰 시각이 있는 승인 기록만 세며, 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),
       water({ status: "insufficient_data", current_value: 650, baseline_mean: null, delta: null,
         evidence: [["2026-11-19", 800], ["2026-11-20", 900]],
         summary: "이전 7일 같은 완료 구간의 유효 기록 2일. 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),

@@ -40,7 +40,12 @@ export function OperationsExport({ records, isMock, live }: { records: readonly 
   const missingObserved = problem ? 0 : missingObservedCount(records, filter);
   const residents = useMemo(() => {
     const seen = new Map<string, string>();
-    for (const r of records) if (!seen.has(r.resident_id)) seen.set(r.resident_id, `${r.resident_name ?? MISSING_DIRECTORY} · ${r.room ?? MISSING_DIRECTORY}`);
+    for (const r of records) {
+      if (seen.has(r.resident_id)) continue;
+      seen.set(r.resident_id, r.team_id === null && !r.resident_name
+        ? residentLabel(r)
+        : `${r.resident_name ?? MISSING_DIRECTORY} · ${r.room ?? MISSING_DIRECTORY}`);
+    }
     return [...seen];
   }, [records]);
   const residentName = records.find((r) => r.resident_id === filter.residentId)?.resident_name ?? undefined;
@@ -248,7 +253,7 @@ function ReflectButton({ r, live }: { r: ExportRecord; live: LiveExport }) {
     return (
       <button type="button" onClick={() => setStep("confirm")}
         className="mt-3 min-h-10 rounded-lg border border-teal-700 px-3 py-1.5 text-xs font-bold text-teal-700">
-        기존 프로그램에 옮겼어요
+        반영 완료로 표시하기
       </button>
     );
   }
