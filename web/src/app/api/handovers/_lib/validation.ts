@@ -1,13 +1,10 @@
-import { CATEGORIES, HandoverError, type Category, type CreateHandoverInput } from "./contract";
+import { CATEGORIES, HandoverError, type Category, type CreateHandoverInput, type HandoverActionInput } from "./contract";
+import { isStoredResidentId } from "../../../../lib/db/resident-id";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isUuid(value: unknown): value is string {
   return typeof value === "string" && UUID.test(value);
-}
-
-export function isResidentId(value: unknown): value is string {
-  return typeof value === "string" && (/^resident-[123]$/.test(value) || isUuid(value));
 }
 
 function invalid(field: string, message: string): never {
@@ -72,8 +69,8 @@ export function parseCreateHandover(value: unknown): CreateHandoverInput {
     "follow_up_items", "assignee_id", "due_at",
   ]);
   const id = uuid(input.id, "id");
-  const resident = text(input.resident_id, "resident_id", 100);
-  if (!isResidentId(resident)) {
+  const resident = input.resident_id;
+  if (!isStoredResidentId(resident)) {
     invalid("resident_id", "어르신 ID를 확인해 주세요.");
   }
   const observations = array(input.observation_ids, "observation_ids", 20)
@@ -91,10 +88,50 @@ export function parseCreateHandover(value: unknown): CreateHandoverInput {
   unique(items.map((item) => item.id), "follow_up_items");
   // Explicit construction fixes key order and excludes server-owned fields.
   return {
-    id, resident_id: resident.toLowerCase(), observation_ids: observations,
+    id, resident_id: resident, observation_ids: observations,
     title: text(input.title, "title", 100),
     confirmed_facts: text(input.confirmed_facts, "confirmed_facts", 2000),
     follow_up_items: items, assignee_id: uuid(input.assignee_id, "assignee_id"),
     due_at: dueAt(input.due_at),
   };
+}
+
+function uuidList(value: unknown, field: string, min: number, max: number): string[] {
+  if (!Array.isArray(value) || value.length < min || value.length > max) {
+    invalid(field, `${min}~${max}개 항목을 보내 주세요.`);
+  }
+  const ids = value.map((item) => uuid(item, field));
+  unique(ids, field);
+  return ids;
+}
+
+export function parseHandoverAction(value: unknown): HandoverActionInput {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid("body", "객체를 보내 주세요.");
+  const { action } = value as Record<string, unknown>;
+  const fields = ["action", "expected_version", "request_id"];
+  if (action === "complete") fields.push("checked_item_ids", "completion_note", "follow_up_observation_ids");
+  if (action === "reassign") fields.push("assignee_id", "reason");
+  if (action === "cancel") fields.push("reason");
+  const input = object(value, "body", fields);
+  const version = input.expected_version;
+  if (typeof version !== "number" || !Number.isSafeInteger(version) || version < 1) {
+    invalid("expected_version", "양의 정수가 필요합니다.");
+  }
+  const base = { request_id: uuid(input.request_id, "request_id"), expected_version: version };
+  switch (action) {
+    case "acknowledge":
+    case "start":
+      return { ...base, action };
+    case "cancel":
+      return { ...base, action, reason: text(input.reason, "reason", 500).trim() };
+    case "reassign":
+      return { ...base, action, assignee_id: uuid(input.assignee_id, "assignee_id"), reason: text(input.reason, "reason", 500).trim() };
+    case "complete":
+      return { ...base, action, checked_item_ids: uuidList(input.checked_item_ids, "checked_item_ids", 1, 10),
+        completion_note: text(input.completion_note, "completion_note", 2000).trim(),
+        follow_up_observation_ids: uuidList(input.follow_up_observation_ids === undefined ? [] : input.follow_up_observation_ids,
+          "follow_up_observation_ids", 0, 20) };
+    default:
+      return invalid("action", "지원하는 인계 동작을 보내 주세요.");
+  }
 }
