@@ -91,13 +91,17 @@ export interface HandoverItem {
   awaitingReacknowledge: boolean;
 }
 
-export function toHandoverItem(h: Handover): HandoverItem {
+// 이름을 바꾸는 방법. 예시 데이터는 가상 이름표, 실제 데이터는 팀 어르신 목록과 로그인 사용자 기준.
+export type HandoverNames = { resident: (id: string) => string; staff: (id: string | null) => string };
+export const mockNames: HandoverNames = { resident: residentName, staff: staffName };
+
+export function toHandoverItem(h: Handover, names: HandoverNames = mockNames): HandoverItem {
   return {
     id: h.id,
     title: h.title,
-    resident: residentName(h.resident_id),
-    assignee: staffName(h.assignee_id),
-    sender: staffName(h.sender_id),
+    resident: names.resident(h.resident_id),
+    assignee: names.staff(h.assignee_id),
+    sender: names.staff(h.sender_id),
     due: formatKst(h.due_at),
     status: h.status,
     statusLabel: handoverStatusLabel[h.status],
@@ -110,7 +114,7 @@ export function toHandoverItem(h: Handover): HandoverItem {
 }
 
 export function getSampleHandovers(): HandoverItem[] {
-  return listMockHandovers().map(toHandoverItem);
+  return listMockHandovers().map((h) => toHandoverItem(h));
 }
 
 export function getSampleHandoverDetail(id: string) {

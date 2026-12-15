@@ -1,16 +1,25 @@
 "use client";
 
-import { describeConnection, type ConnectionNotice as Notice } from "@/features/connection/apiClient";
+import { describeConnection, type ApiFailure, type ConnectionNotice as Notice } from "@/features/connection/apiClient";
 import { ConnectionNotice } from "@/features/connection/ConnectionNotice";
-import { useApiResource } from "@/features/connection/useApiResource";
+import type { HandoverMode } from "./handoverApi";
 
-// 실제 GET /api/handovers 연결 상태를 알려준다. 인계 생성·수신 확인·조치는 B1 저장 연결(#58, #22) 전까지
-// 이 탭에만 남는 시연용 흐름이라, 서버가 응답해도 아래 목록은 아직 예시 데이터다.
-export function HandoverConnection() {
-  const { result, retry } = useApiResource<unknown[]>("/api/handovers?limit=1");
-  const base = describeConnection(result);
-  const notice: Notice = result?.ok
-    ? { tone: "amber", title: "서버 연결됨 · 목록은 아직 예시 데이터", detail: "서버 연결은 확인했어요. 인계 저장 기능이 연결되면 아래 목록이 실제 인계로 바뀌어요.", showSample: true, canRetry: true }
-    : base;
-  return <ConnectionNotice notice={notice} onRetry={retry} />;
+// 인계 화면 상단 연결 안내. 실제 데이터인지, 예시 데이터인지, 왜 못 불러왔는지 알려준다.
+export function HandoverConnection({ mode, onRetry }: { mode: HandoverMode; onRetry: () => void }) {
+  let notice: Notice;
+  if (mode.kind === "checking") notice = describeConnection(null);
+  else if (mode.kind === "live") notice = { ...describeConnection({ ok: true, data: null, meta: {} }), canRetry: false };
+  else notice = describeConnection({ ok: false, error: mode.kind === "demo" ? mode.reason : mode.error });
+  return <ConnectionNotice notice={notice} onRetry={onRetry} />;
+}
+
+// 화면 안의 개별 요청이 실패했을 때 보여줄 안내(상세 404·403 등).
+export function HandoverLoadError({ error, onRetry, notFoundText }: { error: ApiFailure; onRetry: () => void; notFoundText: string }) {
+  // 이미 실제 데이터를 보는 중이므로 로그인 만료·연결 준비 중도 "예시 데이터" 문구 없이 오류로 알린다.
+  const notice: Notice = error.kind === "not_found"
+    ? { tone: "slate", title: "인계를 찾을 수 없어요", detail: notFoundText, showSample: false, canRetry: false }
+    : error.kind === "unauthenticated" || error.kind === "not_ready"
+      ? { tone: "amber", title: "불러오지 못했어요", detail: error.message, showSample: false, canRetry: true }
+      : describeConnection({ ok: false, error });
+  return <ConnectionNotice notice={notice} onRetry={onRetry} />;
 }
