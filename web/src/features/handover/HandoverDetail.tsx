@@ -2,14 +2,15 @@ import type { ReactNode } from "react";
 import type { Handover } from "@/app/api/handovers/_lib/contract";
 import { SectionTitle, StatusBadge } from "@/components/ui";
 import {
-  actionLabel, categoryLabel, formatKst, handoverStatusLabel, staffName,
-  type HandoverEvent, type HandoverItem,
+  actionLabel, categoryLabel, formatKst, handoverStatusLabel, mockNames,
+  type HandoverEvent, type HandoverItem, type HandoverNames,
 } from "./handoverData";
 import { OverdueBadge } from "./HandoverList";
 
-export function HandoverDetail({ handover: h, events, item, actions }: {
-  handover: Handover; events: HandoverEvent[]; item: HandoverItem; actions?: ReactNode;
+export function HandoverDetail({ handover: h, events, item, actions, names = mockNames, demo = true }: {
+  handover: Handover; events: HandoverEvent[]; item: HandoverItem; actions?: ReactNode; names?: HandoverNames; demo?: boolean;
 }) {
+  const staffName = names.staff;
   return (
     <div className="space-y-6">
       <section className="panel p-5 sm:p-6">
@@ -120,7 +121,9 @@ export function HandoverDetail({ handover: h, events, item, actions }: {
       </section>
 
       <p className="text-xs leading-5 text-slate-400">
-        예시 데이터입니다. 이 화면을 열어 보는 것만으로는 수신 확인이 되지 않아요. 실제 인계 API 연결 전이라 변경 내용은 이 브라우저 탭에만 남아요.
+        {demo
+          ? "예시 데이터입니다. 이 화면을 열어 보는 것만으로는 수신 확인이 되지 않아요. 실제 인계 API 연결 전이라 변경 내용은 이 브라우저 탭에만 남아요."
+          : "이 화면을 열어 보는 것만으로는 수신 확인이 되지 않아요. 수신 확인과 조치는 위 버튼으로 기록해야 저장돼요."}
       </p>
     </div>
   );
