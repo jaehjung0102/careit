@@ -2,13 +2,145 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CATEGORIES, type Category } from "@/app/api/handovers/_lib/contract";
-import { residents } from "@/lib/mock/dashboard";
+import { isUuid } from "@/app/api/handovers/_lib/validation";
+import { listObservations } from "@/lib/db/observations";
+import { residents as mockResidents } from "@/lib/mock/dashboard";
+import { postHandover, useHandoverMode, useTeamDirectory } from "./handoverApi";
+import { HandoverConnection } from "./HandoverConnection";
 import { HandoverDemoBar } from "./HandoverDemoBar";
 import { categoryLabel, formatKst } from "./handoverData";
 import { MOCK_OBSERVATIONS, MOCK_STAFF } from "./handoverMock";
 import { submitCreateHandover, useHandoverStore, type HandoverFailure } from "./handoverStore";
+
+type Option = { id: string; label: string };
+
+// 폼이 쓰는 데이터와 저장 방법. 예시 데이터는 화면 mock 저장소, 실제 데이터는 POST /api/handovers.
+type CreateSource = {
+  demo: boolean;
+  actorId: string;
+  residents: Option[];
+  loadObservations: (residentId: string) => Promise<Option[]>;
+  // null이면 팀원 목록을 받을 수 없어 담당자 사용자 ID를 직접 입력한다.
+  staffOptions: Option[] | null;
+  submit: (body: unknown) => Promise<{ ok: true; data: { id: string } } | { ok: false; error: HandoverFailure }>;
+};
+
+export function HandoverCreateForm() {
+  const { mode, retry } = useHandoverMode();
+  return (
+    <div className="space-y-6">
+      <HandoverConnection mode={mode} onRetry={retry} />
+      {mode.kind === "live" && <LiveCreateForm userId={mode.userId} />}
+      {mode.kind === "demo" && <DemoCreateForm />}
+    </div>
+  );
+}
+
+function DemoCreateForm() {
+  const { actorId } = useHandoverStore();
+  const source: CreateSource = {
+    demo: true,
+    actorId,
+    residents: mockResidents.map((r) => ({ id: r.id, label: `${r.name} (${r.room})` })),
+    loadObservations: async (residentId) => MOCK_OBSERVATIONS[residentId] ?? [],
+    staffOptions: Object.entries(MOCK_STAFF).map(([id, label]) => ({ id, label })),
+    submit: submitCreateHandover,
+  };
+  return (
+    <>
+      <HandoverDemoBar />
+      <CreateForm source={source} />
+    </>
+  );
+}
+
+function LiveCreateForm({ userId }: { userId: string }) {
+  const { directory, failed } = useTeamDirectory(true);
+  if (failed) {
+    return <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">소속 팀의 어르신 목록을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.</p>;
+  }
+  if (!directory) return <p role="status" className="panel p-6 text-center text-sm text-slate-500">소속 팀과 어르신 목록을 불러오는 중이에요…</p>;
+  if (directory.residents.length === 0) {
+    return <p className="panel p-6 text-center text-sm text-slate-600">인계를 보낼 수 있는 어르신이 없어요. 팀 소속과 어르신 등록을 관리자에게 확인해 주세요.</p>;
+  }
+  const teamName = Object.fromEntries(directory.memberships.map((m) => [m.team_id, m.teams.name]));
+  const multiTeam = directory.memberships.length > 1;
+  const teamOf = Object.fromEntries(directory.residents.map((r) => [r.id, r.team_id]));
+  const source: CreateSource = {
+    demo: false,
+    actorId: userId,
+    residents: directory.residents.map((r) => ({
+      id: r.id, label: `${r.name} (${r.room})${multiTeam ? ` · ${teamName[r.team_id] ?? "팀"}` : ""}`,
+    })),
+    // 어르신 팀의 최근 기록(최대 30건) 중 이 어르신의 기록만 근거 후보로 보여준다.
+    loadObservations: async (residentId) => {
+      const teamId = teamOf[residentId];
+      if (!teamId) return [];
+      const rows = await listObservations(teamId);
+      return rows.filter((o) => o.resident_id === residentId).map((o) => ({
+        id: o.id, label: `${formatKst(o.created_at)} 기록 · 식사 ${o.meal || "-"} · 수분 ${o.water || "-"}`,
+      }));
+    },
+    staffOptions: null,
+    submit: postHandover,
+  };
+  return <CreateForm source={source} />;
+}
+
+function ObservationPicker({ source, residentId, selected, onChange, error }: {
+  source: CreateSource; residentId: string; selected: string[]; onChange: (ids: string[]) => void; error?: string;
+}) {
+  const [state, setState] = useState<{ residentId: string; options: Option[] | null; failed: boolean }>({ residentId: "", options: null, failed: false });
+  const [attempt, setAttempt] = useState(0);
+  const { loadObservations } = source;
+  useEffect(() => {
+    let active = true;
+    loadObservations(residentId)
+      .then((options) => { if (active) setState({ residentId, options, failed: false }); })
+      .catch(() => { if (active) setState({ residentId, options: null, failed: true }); });
+    return () => { active = false; };
+    // loadObservations는 렌더마다 새로 만들어지므로 어르신·재시도 기준으로만 다시 부른다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [residentId, attempt]);
+
+  const current = state.residentId === residentId ? state : { residentId, options: null, failed: false };
+  return (
+    <fieldset>
+      <legend className="text-sm font-semibold text-slate-900">근거 기록 (1개 이상)</legend>
+      {current.failed ? (
+        <p role="alert" className="mt-2 text-xs text-rose-700">
+          기록을 불러오지 못했어요.{" "}
+          <button type="button" onClick={() => setAttempt((n) => n + 1)} className="font-semibold underline">다시 불러오기</button>
+        </p>
+      ) : current.options === null ? (
+        <p role="status" className="mt-2 text-xs text-slate-500">기록을 불러오는 중이에요…</p>
+      ) : current.options.length === 0 ? (
+        <p className="mt-2 text-xs text-slate-500">
+          {source.demo ? "이 어르신의 예시 기록이 없어요." : "이 어르신의 최근 팀 기록이 없어요. 먼저 관찰 기록을 저장해 주세요."}
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {current.options.map((o) => (
+            <li key={o.id}>
+              <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-teal-700"
+                  checked={selected.includes(o.id)}
+                  onChange={(e) => onChange(e.target.checked ? [...selected, o.id] : selected.filter((x) => x !== o.id))}
+                />
+                {o.label}
+              </label>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && <p className="mt-1 text-xs text-rose-700">{error}</p>}
+    </fieldset>
+  );
+}
 
 type Row = { key: number; category: Category | ""; label: string };
 
@@ -37,9 +169,9 @@ function isFuture(date: Date) {
   return date.getTime() > Date.now();
 }
 
-export function HandoverCreateForm() {
+function CreateForm({ source }: { source: CreateSource }) {
   const router = useRouter();
-  const { actorId } = useHandoverStore();
+  const { actorId } = source;
   const [residentId, setResidentId] = useState("");
   const [observationIds, setObservationIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
@@ -56,7 +188,8 @@ export function HandoverCreateForm() {
   const dueValid = dueDate !== null && Number.isFinite(dueDate.getTime());
   const rowsValid = rows.every((r) => r.category && r.label.trim() && [...r.label].length <= 200);
   const ready = residentId && observationIds.length > 0 && title.trim() && [...title].length <= 100
-    && facts.trim() && [...facts].length <= 2000 && rowsValid && assigneeId && dueValid;
+    && facts.trim() && [...facts].length <= 2000 && rowsValid && dueValid
+    && (source.staffOptions ? assigneeId : isUuid(assigneeId) && assigneeId.toLowerCase() !== actorId.toLowerCase());
   const fieldError = (key: string) => error?.fields?.[key]
     ?? Object.entries(error?.fields ?? {}).find(([k]) => k.startsWith(`${key}.`))?.[1];
 
@@ -82,7 +215,7 @@ export function HandoverCreateForm() {
     const { id, itemIds } = attempt.current;
     setBusy(true);
     setError(null);
-    const result = await submitCreateHandover({
+    const result = await source.submit({
       id, ...content, follow_up_items: content.follow_up_items.map((item, i) => ({ id: itemIds[i], ...item })),
     });
     if (result.ok) {
@@ -97,8 +230,6 @@ export function HandoverCreateForm() {
 
   return (
     <div className="space-y-6">
-      <HandoverDemoBar />
-
       <form
         className="space-y-6"
         onSubmit={(e) => {
@@ -110,29 +241,12 @@ export function HandoverCreateForm() {
           <Field label="어르신" error={fieldError("resident_id")}>
             <select value={residentId} required onChange={(e) => { setResidentId(e.target.value); setObservationIds([]); }} className={INPUT}>
               <option value="">선택해 주세요</option>
-              {residents.map((r) => <option key={r.id} value={r.id}>{r.name} ({r.room})</option>)}
+              {source.residents.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
             </select>
           </Field>
           {residentId && (
-            <fieldset>
-              <legend className="text-sm font-semibold text-slate-900">근거 기록 (1개 이상)</legend>
-              <ul className="mt-2 space-y-2">
-                {(MOCK_OBSERVATIONS[residentId] ?? []).map((o) => (
-                  <li key={o.id}>
-                    <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        className="h-5 w-5 accent-teal-700"
-                        checked={observationIds.includes(o.id)}
-                        onChange={(e) => setObservationIds((prev) => e.target.checked ? [...prev, o.id] : prev.filter((x) => x !== o.id))}
-                      />
-                      {o.label}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-              {fieldError("observation_ids") && <p className="mt-1 text-xs text-rose-700">{fieldError("observation_ids")}</p>}
-            </fieldset>
+            <ObservationPicker source={source} residentId={residentId} selected={observationIds}
+              onChange={setObservationIds} error={fieldError("observation_ids")} />
           )}
         </Panel>
 
@@ -179,10 +293,22 @@ export function HandoverCreateForm() {
 
         <Panel title="받는 사람과 기한" hint="받는 사람이 직접 수신 확인해야 '수신 확인' 상태가 돼요.">
           <Field label="담당자" error={fieldError("assignee_id")}>
-            <select value={assigneeId} required onChange={(e) => setAssigneeId(e.target.value)} className={INPUT}>
-              <option value="">선택해 주세요</option>
-              {Object.entries(MOCK_STAFF).filter(([id]) => id !== actorId).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
+            {source.staffOptions ? (
+              <select value={assigneeId} required onChange={(e) => setAssigneeId(e.target.value)} className={INPUT}>
+                <option value="">선택해 주세요</option>
+                {source.staffOptions.filter((o) => o.id !== actorId).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+              </select>
+            ) : (
+              <>
+                <input value={assigneeId} required onChange={(e) => setAssigneeId(e.target.value.trim())} spellCheck={false} autoComplete="off"
+                  placeholder="받는 사람의 사용자 ID (UUID)" className={`${INPUT} font-mono`} />
+                <span className="mt-1 block text-xs text-slate-500">
+                  {assigneeId && assigneeId.toLowerCase() === actorId.toLowerCase()
+                    ? "나에게는 보낼 수 없어요. 같은 팀의 다른 직원 ID를 입력해 주세요."
+                    : "팀원 목록 연결 전이라 같은 팀 직원의 사용자 ID를 직접 입력해요."}
+                </span>
+              </>
+            )}
           </Field>
           <Field label="기한" error={fieldError("due_at")}>
             <input type="datetime-local" value={due} required onChange={(e) => setDue(e.target.value)} className={INPUT} />
@@ -202,6 +328,7 @@ export function HandoverCreateForm() {
           <div role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-800">
             <p>{error.message}</p>
             {error.retryable && <p className="mt-1 text-xs">입력한 내용은 그대로 있어요. 아래 버튼으로 다시 보내 주세요.</p>}
+            {error.fields && Object.keys(error.fields).length > 0 && <p className="mt-1 text-xs">표시된 항목을 고친 뒤 다시 보내 주세요.</p>}
           </div>
         )}
 
@@ -212,7 +339,7 @@ export function HandoverCreateForm() {
             {busy ? "보내는 중…" : error?.retryable ? "다시 보내기" : "인계 보내기"}
           </button>
         </div>
-        <p className="text-right text-xs text-slate-400">예시 데이터 · 실제 인계 API 연결 전이라 이 브라우저 탭에만 저장돼요.</p>
+        {source.demo && <p className="text-right text-xs text-slate-400">예시 데이터 · 실제 인계 API 연결 전이라 이 브라우저 탭에만 저장돼요.</p>}
       </form>
     </div>
   );
