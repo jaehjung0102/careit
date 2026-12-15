@@ -30,7 +30,7 @@ export default function TeamWorkspace() {
       // Defer the config error like the asynchronous Auth initial-session event.
       const timeout = window.setTimeout(() => {
         setUser(null);
-        setError("Supabase 연결 설정을 확인해주세요.");
+        setError("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
       }, 0);
       return () => window.clearTimeout(timeout);
     }
@@ -57,7 +57,7 @@ export default function TeamWorkspace() {
       if (error) throw error;
       setDirectory(null);
     } catch {
-      setError("로그아웃하지 못했습니다. 다시 시도해주세요.");
+      setError("로그아웃하지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setBusy(false);
     }
@@ -67,7 +67,7 @@ export default function TeamWorkspace() {
 
   if (!user || user.is_anonymous) return <section className="panel mx-auto max-w-lg p-5 sm:p-6">
     <h2 className="text-lg font-bold">팀 기록을 보려면 로그인하세요</h2>
-    <p className="mt-2 text-sm leading-6 text-slate-600">팀에 등록된 GitHub 계정으로 로그인해주세요. 로그인 후 돌봄 기록 화면에서 이곳으로 돌아오면 소속 팀과 어르신을 볼 수 있습니다.</p>
+    <p className="mt-2 text-sm leading-6 text-slate-600">팀에 등록된 GitHub 계정으로 로그인해 주세요. 로그인 후 돌봄 기록 화면에서 이곳으로 돌아오면 소속 팀과 어르신을 볼 수 있습니다.</p>
     <div className="mt-5"><GitHubSignInButton /></div>
     {error && <p role="alert" className="mt-4 text-sm text-amber-900">{error}</p>}
   </section>;
@@ -82,9 +82,9 @@ export default function TeamWorkspace() {
       </div>
       {error && <p role="alert" className="mt-4 text-sm text-amber-900">{error}</p>}
       {!directory || directory.userId !== user.id ? <p role="status" className="mt-4">팀 정보를 불러오는 중…</p>
-        : directory.error ? <div className="mt-4"><p role="alert">팀 정보를 불러오지 못했습니다. 연결과 migration 적용 여부를 확인해주세요.</p>
+        : directory.error ? <div className="mt-4"><p role="alert">팀 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.</p>
           <button type="button" className="button-outline mt-3" onClick={() => { setDirectory(null); setRetry((value) => value + 1); }}>다시 불러오기</button></div>
-        : directory.memberships.length === 0 ? <p className="mt-4 text-sm">등록된 팀 소속이 없습니다. 관리자에게 소속 등록을 요청해주세요.</p>
+        : directory.memberships.length === 0 ? <p className="mt-4 text-sm">등록된 팀 소속이 없습니다. 관리자에게 소속 등록을 요청해 주세요.</p>
         : <div className="mt-4">
           <label className="block text-sm font-semibold">소속 팀
             <select value={teamId} disabled={busy} onChange={(event) => setTeamId(event.target.value)} className="mt-2 min-h-12 w-full rounded-xl border border-slate-200 p-3">
@@ -92,7 +92,7 @@ export default function TeamWorkspace() {
             </select>
           </label>
           <p className="mt-2 text-sm text-slate-600">{membership?.role === "admin" ? "관리자" : "돌봄 담당자"} · 같은 팀의 관찰 기록을 공유합니다. 원작성자와 팀 관리자는 기록을 수정할 수 있습니다.</p>
-          {residents.length === 0 && <p className="mt-4 text-sm">등록된 어르신이 없습니다. 관리자에게 등록을 요청해주세요.</p>}
+          {residents.length === 0 && <p className="mt-4 text-sm">등록된 어르신이 없습니다. 관리자에게 등록을 요청해 주세요.</p>}
         </div>}
     </section>
     {directory?.userId === user.id && membership && residents.length > 0 && <div inert={busy}>

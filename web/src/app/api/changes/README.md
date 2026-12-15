@@ -18,7 +18,7 @@ Supabase 사용자와 단일 팀 소속을 확인한다. b2_comparison_snapshot�
 - 목록용 30건 제한을 재사용하지 않고 페이지를 끝까지 읽는다. 겹치는 조회 범위는 관찰 ID로 합치되 승인 버전 충돌을 조용히 버리지 않는다.
 - 물의 집계 날짜가 observed_at과 다를 수 있으므로 두 열의 범위를 모두 고려한다. 범위/시각이 없는 legacy를 날짜로 추정하지 않는다. 시각에는 시간대를 명시하고 DB의 소수점 이하 최대 6자리를 보존한다.
 - projection은 `ComparisonObservation`이며 새 DB 스키마를 요구하지 않는다. 필드명·nullable 값·water_measurement·승인/정정 정책은 기존 #25 계약과 맞춘다.
-- 현재 query validation은 공통 `isResidentId`를 재사용한다(합의된 demo resident ID 및 UUID). 시설 전체 공유가 미구현이면 `author_only`를 반환한다.
+- 어르신 ID는 초안·승인 API와 같은 `isStoredResidentId`로 검사한다. 1~100자의 공백이 아닌 문자열을 대소문자 그대로 사용하며 관찰 기록 ID는 UUID로 검증한다. 시설 전체 공유가 미구현이면 `author_only`를 반환한다.
 - 별도 ID의 같은 날짜·끼니/집계 구간 중복 처리 제안은 계산 README와 `docs/api.md`에 있다. B1/F1 최종 확인 전 확정 정책으로 표기하지 않는다.
 
 ## 테스트와 화면 연결

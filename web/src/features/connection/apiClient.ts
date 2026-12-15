@@ -33,7 +33,7 @@ const FALLBACK_MESSAGE: Record<ApiFailureKind, string> = {
   invalid: "입력한 내용을 확인해 주세요.",
   not_ready: "서버 연결을 준비 중이에요.",
   unavailable: "잠시 연결이 원활하지 않아요. 다시 시도해 주세요.",
-  unexpected: "응답을 이해하지 못했어요. 다시 시도해 주세요.",
+  unexpected: "응답을 읽지 못했어요. 다시 시도해 주세요.",
 };
 
 function kindOf(status: number, code: string): ApiFailureKind {
@@ -124,9 +124,9 @@ export function describeConnection(result: ApiResult<unknown> | null): Connectio
   const e = result.error;
   switch (e.kind) {
     case "not_ready":
-      return { tone: "slate", title: "연결 준비 중 · 예시 데이터", detail: "서버의 데이터 연결이 끝나면 실제 기록으로 바뀌어요. 지금 보이는 숫자와 기록은 가상의 예시예요.", showSample: true, canRetry: false };
+      return { tone: "slate", title: "연결 준비 중 · 예시 데이터", detail: "서버 연결이 끝나면 실제 기록으로 바뀌어요. 지금 보이는 숫자와 기록은 예시예요.", showSample: true, canRetry: false };
     case "unauthenticated":
-      return { tone: "slate", title: "로그인 전 · 예시 데이터", detail: "로그인하면 실제 기록을 불러와요. 지금 보이는 숫자와 기록은 가상의 예시예요.", showSample: true, canRetry: false };
+      return { tone: "slate", title: "로그인 전 · 예시 데이터", detail: "로그인하면 실제 기록을 불러와요. 지금 보이는 숫자와 기록은 예시예요.", showSample: true, canRetry: false };
     case "forbidden":
       return { tone: "rose", title: "볼 권한이 없어요", detail: `${e.message} 팀 관리자에게 권한을 확인해 주세요.`, showSample: false, canRetry: false };
     case "unavailable":

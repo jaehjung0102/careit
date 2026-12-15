@@ -1,5 +1,6 @@
 import type { DraftInput } from "./input";
 import type { DraftGenerationResult } from "./generate-draft";
+import { FIELD_LABELS } from "./facts";
 
 const CLIENT_ERRORS = {
   INVALID_REQUEST: "입력 형식을 확인해 주세요.",
@@ -24,11 +25,50 @@ export type DraftClientFailure = {
   fields?: Record<string, string>;
 };
 
+// The API reports a source conflict with both the note and the affected fields.
+// Only local labels and instructions may appear in the alert.
+const fieldLabels = new Map<string, string>([
+  ...Object.entries(FIELD_LABELS).map(([key, label]) => [`observation.fields.${key}`, label] as const),
+  ["observation.walking_observation", "별도 보행 관찰"],
+  ["observation.water_measurement.ml", "수분 섭취량(mL)"],
+]);
+
+function validationMessage(fields: DraftClientFailure["fields"]): string {
+  const paths = Object.keys(fields ?? {});
+  const labels = paths.flatMap(path => fieldLabels.get(path) ?? []);
+  if (paths.includes("observation.source_text") && labels.length) {
+    return `원문과 다른 항목이 있어요. ‘${labels.join("’, ‘")}’ 입력값을 확인해 주세요.`;
+  }
+  for (const path of paths) {
+    switch (path) {
+      case "observation.resident_id":
+        return "기록할 어르신을 다시 선택해 주세요.";
+      case "observation.observed_at":
+      case "observation.water_measurement.observed_at":
+        return "관찰 시각을 확인해 주세요. 현재보다 5분 넘게 앞선 시각은 입력할 수 없어요.";
+      case "observation.water_measurement.ml":
+        return "수분 섭취량(mL)은 0 이상의 정수로 입력해 주세요. 모르면 비워 두세요.";
+      case "observation.water_measurement.period_start_at":
+      case "observation.water_measurement.period_end_at":
+        return "수분 측정 날짜를 확인해 주세요. 한국 시간 기준으로 측정 기간이 끝난 뒤에 집계할 수 있어요.";
+      case "observation.water_measurement":
+      case "observation.water_measurement.basis":
+      case "observation.water_measurement.coverage_complete":
+        return "수분 측정 방식과 측정 기간을 확인해 주세요.";
+      case "observation.source_text":
+        return "관찰 원문은 2,000자 이내로 입력해 주세요.";
+    }
+    const label = fieldLabels.get(path);
+    if (label) return `‘${label}’ 항목을 다시 선택해 주세요.`;
+  }
+  return CLIENT_ERRORS.VALIDATION_ERROR;
+}
+
 export class DraftClientError extends Error {
   readonly failure: DraftClientFailure;
   constructor(code: keyof typeof CLIENT_ERRORS, details: Omit<DraftClientFailure, "code" | "message"> = { retryable: false }) {
-    super(CLIENT_ERRORS[code]);
-    this.failure = { code, message: CLIENT_ERRORS[code], ...details };
+    super(code === "VALIDATION_ERROR" ? validationMessage(details.fields) : CLIENT_ERRORS[code]);
+    this.failure = { code, ...details, message: this.message };
   }
 }
 

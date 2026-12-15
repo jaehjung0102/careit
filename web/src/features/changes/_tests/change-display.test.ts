@@ -61,7 +61,7 @@ test("'제외 N건' counts only record problems; other meals and single intakes 
 });
 
 test("baseline window and KST evidence times", () => {
-  assert.equal(baselineLabel(find("changed", "meal"), 3), "11/17~11/23 · 유효 5일 (최소 3일)");
+  assert.equal(baselineLabel(find("changed", "meal"), 3), "11/17~11/23 · 기록 있는 날 5일 (최소 3일 필요)");
   assert.equal(baselineLabel(find("missing-observation-time", "meal"), 3), null);
   assert.equal(kstTime("2026-11-19T03:15:00.000Z"), "12:15");
   assert.equal(kstTime("2026-11-19T09:00:00.000Z"), "18:00");

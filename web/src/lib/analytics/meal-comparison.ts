@@ -62,7 +62,7 @@ function summary(result: MealComparison): string {
     case "unsupported_legacy": return "현재 식사량을 정확한 비율로 환산할 수 없어 비교하지 않음.";
     case "context_missing": return "관찰 시각 또는 끼니 정보가 없어 식사량을 비교하지 않음.";
     case "current_unknown": return `현재 식사량 미확인.${baseline ? ` ${baseline}.` : ""} 차이는 계산하지 않음.`;
-    case "insufficient_data": return `이전 7일 같은 끼니의 유효 기록 ${result.valid_count}일. 최소 3일이 필요하여 평균·차이를 계산하지 않음.`;
+    case "insufficient_data": return `이전 7일 같은 끼니의 유효 기록 ${result.valid_count}일. 관찰 시각이 있는 승인 기록만 세며, 최소 3일이 필요하여 평균·차이를 계산하지 않음.`;
     case "unchanged": return `${label} 식사량 ${display(result.current_value!)}%, ${baseline}와 같게 기록됨.`;
     case "changed": return `${label} 식사량 ${display(result.current_value!)}%, ${baseline}보다 ${display(Math.abs(result.delta!))}%p ${result.delta! < 0 ? "적게" : "많게"} 기록됨.`;
   }

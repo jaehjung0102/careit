@@ -1,10 +1,12 @@
 "use client";
 
 import { MOCK_STAFF } from "./handoverMock";
+import type { DemoReason } from "./handoverQuery";
 import { resetHandoverDemo, setDemoActor, setFailNext, useHandoverStore } from "./handoverStore";
 
-// 로그인(B1 #18) 연결 전, 수신자·송신자 화면을 바꿔 보기 위한 시연 도구.
-export function HandoverDemoBar() {
+// 실제 인계를 못 쓰는 동안 수신자·송신자 화면을 바꿔 보기 위한 시연 도구.
+// reason: 예시 데이터를 보여주는 이유. 로그인했지만 서버 인계 저장이 준비 전(not_ready)이면 로그인 안내를 하지 않는다.
+export function HandoverDemoBar({ reason = "unauthenticated" }: { reason?: DemoReason }) {
   const { actorId, failNext } = useHandoverStore();
   return (
     <section className="rounded-2xl border border-dashed border-amber-300 bg-amber-50/60 p-4 text-sm" aria-label="시연 도구">
@@ -31,7 +33,9 @@ export function HandoverDemoBar() {
         </button>
       </div>
       <p className="mt-2 text-xs leading-5 text-slate-500">
-        로그인 연결 전이라 사용자를 직접 고릅니다. 변경 내용은 이 브라우저 탭에만 남고 서버에는 저장되지 않아요.
+        {reason === "not_ready"
+          ? "서버의 인계 저장 연결이 끝나기 전이라 시연용 사용자를 직접 고릅니다. 변경 내용은 이 브라우저 탭에만 남고 서버에는 저장되지 않아요."
+          : "로그인 전이라 시연용 사용자를 직접 고릅니다. 변경 내용은 이 브라우저 탭에만 남고 서버에는 저장되지 않아요."}
       </p>
     </section>
   );

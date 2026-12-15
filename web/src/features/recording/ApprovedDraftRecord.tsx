@@ -23,7 +23,7 @@ export default function ApprovedDraftRecord({ id }: { id: string }) {
     setMessage("");
     try {
       const { data: { session } } = await createClient().auth.getSession();
-      if (!session || session.user.is_anonymous) { setMessage("다시 로그인해주세요."); return; }
+      if (!session || session.user.is_anonymous) { setMessage("다시 로그인해 주세요."); return; }
       const response = await fetch(`/api/drafts/approval?id=${encodeURIComponent(id)}`, {
         headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store",
       });
@@ -33,7 +33,7 @@ export default function ApprovedDraftRecord({ id }: { id: string }) {
         throw new Error("READ_FAILED");
       setRecord(body.data as ApprovalRecord);
     } catch {
-      setMessage("AI 확인 내용을 불러오지 못했습니다. 다시 시도해주세요.");
+      setMessage("AI 확인 내용을 불러오지 못했습니다. 다시 시도해 주세요.");
     } finally {
       setLoading(false);
     }

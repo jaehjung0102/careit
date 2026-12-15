@@ -3,10 +3,17 @@
 import { useState, type ReactNode } from "react";
 import type { Handover } from "@/app/api/handovers/_lib/contract";
 import { SectionTitle } from "@/components/ui";
-import { availableActions, type HandoverPatchAction } from "./handoverActions";
-import { categoryLabel, formatKst, staffName } from "./handoverData";
+import { availableActions, type HandoverChange, type HandoverPatchAction } from "./handoverActions";
+import { categoryLabel, formatKst, mockNames, type HandoverNames } from "./handoverData";
 import { MOCK_STAFF } from "./handoverMock";
+import { isUuid } from "@/app/api/handovers/_lib/validation";
+import { needsRefresh } from "./handoverQuery";
 import { submitHandoverPatch, type HandoverFailure } from "./handoverStore";
+
+// 예시 데이터는 화면 mock 저장소, 실제 데이터는 PATCH /api/handovers/{id}로 보낸다.
+export type PatchSubmitter = (id: string, body: unknown) => Promise<
+  { ok: true; data: HandoverChange } | { ok: false; error: HandoverFailure }
+>;
 
 type Body = Record<string, unknown> & { action: HandoverPatchAction };
 type Payload = Body & { request_id: string; expected_version: number };
@@ -23,7 +30,20 @@ const DONE_MESSAGE: Record<HandoverPatchAction, string> = {
 const REASON_MAX = 500;
 const NOTE_MAX = 2000;
 
-export function HandoverActionPanel({ handover: h, actorId }: { handover: Handover; actorId: string }) {
+export function HandoverActionPanel({
+  handover: h, actorId, submitPatch = submitHandoverPatch, staffOptions = Object.entries(MOCK_STAFF),
+  names = mockNames, demo = true, onChanged, onConflict,
+}: {
+  handover: Handover;
+  actorId: string;
+  submitPatch?: PatchSubmitter;
+  // 담당자 변경 후보. null이면 팀원 목록을 받을 수 없어 사용자 ID를 직접 입력한다.
+  staffOptions?: [string, string][] | null;
+  names?: HandoverNames;
+  demo?: boolean;
+  onChanged?: (change: HandoverChange) => void;
+  onConflict?: () => void;
+}) {
   const [busy, setBusy] = useState<HandoverPatchAction | null>(null);
   const [error, setError] = useState<(HandoverFailure & { retry?: Payload }) | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,9 +73,10 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
     setBusy(payload.action);
     setError(null);
     setNotice(null);
-    const result = await submitHandoverPatch(h.id, payload);
+    const result = await submitPatch(h.id, payload);
     setBusy(null);
     if (result.ok) {
+      onChanged?.(result.data);
       setForm("none");
       setChecked([]);
       setNote("");
@@ -65,6 +86,8 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
       return;
     }
     setError({ ...result.error, retry: result.error.retryable ? payload : undefined });
+    // 다른 사람이 먼저 바꿨거나 이미 다음 단계면 최신 상태를 다시 불러온다.
+    if (needsRefresh(result.error)) onConflict?.();
   }
 
   // 재시도를 버리고 입력 잠금을 푼다. 이후 저장은 새 request_id로 나간다.
@@ -82,14 +105,14 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
     <section className="panel" aria-labelledby="handover-actions-title">
       <div className="panel-heading">
         <div id="handover-actions-title">
-          <SectionTitle title="진행하기" subtitle="수신 확인 → 조치 시작 → 조치 완료 순서로 한 단계씩 기록해요. (예시 데이터)" />
+          <SectionTitle title="진행하기" subtitle={`수신 확인 → 조치 시작 → 조치 완료 순서로 한 단계씩 기록해요.${demo ? " (예시 데이터)" : ""}`} />
         </div>
       </div>
 
       <div className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">
         <Steps handover={h} />
 
-        <Guide handover={h} isAssignee={isAssignee} isSender={isSender} />
+        <Guide handover={h} isAssignee={isAssignee} isSender={isSender} names={names} />
 
         {notice && <p role="status" className="rounded-xl bg-teal-50 px-4 py-3 text-sm text-teal-800">{notice}</p>}
         {error && (
@@ -109,7 +132,7 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button type="button" onClick={() => submit(error.retry!)} disabled={busy !== null}
                     className="rounded-lg bg-rose-700 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
-                    같은 요청 다시 보내기
+                    같은 내용으로 다시 보내기
                   </button>
                   {error.retry.action !== "acknowledge" && error.retry.action !== "start" && (
                     <button type="button" onClick={editAfterFailure} disabled={busy !== null}
@@ -201,18 +224,27 @@ export function HandoverActionPanel({ handover: h, actorId }: { handover: Handov
             <fieldset disabled={retryPending} className="min-w-0 space-y-4 disabled:opacity-60">
             <label className="block text-sm">
               <span className="font-semibold text-slate-900">새 담당자</span>
-              <select value={newAssignee} onChange={(e) => setNewAssignee(e.target.value)} required
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-                <option value="">선택해 주세요</option>
-                {Object.entries(MOCK_STAFF).filter(([id]) => id !== h.assignee_id).map(([id, name]) => (
-                  <option key={id} value={id}>{name}</option>
-                ))}
-              </select>
+              {staffOptions ? (
+                <select value={newAssignee} onChange={(e) => setNewAssignee(e.target.value)} required
+                  className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+                  <option value="">선택해 주세요</option>
+                  {staffOptions.filter(([id]) => id !== h.assignee_id).map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+              ) : (
+                <>
+                  <input value={newAssignee} onChange={(e) => setNewAssignee(e.target.value.trim())} required
+                    placeholder="새 담당자의 사용자 ID (UUID)" spellCheck={false} autoComplete="off"
+                    className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-sm" />
+                  <span className="mt-1 block text-xs text-slate-500">팀원 목록 연결 전이라 같은 팀 직원의 사용자 ID를 직접 입력해요.</span>
+                </>
+              )}
             </label>
             <TextArea label="변경 사유" value={reason} onChange={setReason} max={REASON_MAX}
               placeholder="예: 근무 변경으로 간호 담당자에게 넘깁니다." />
             <p className="text-xs text-slate-500">기한은 그대로이고, 새 담당자가 처음부터 다시 수신 확인해요. 이전 기록은 이력에 남아요.</p>
-            <FormButtons busy={busy === "reassign"} disabled={busy !== null || !newAssignee || !reason.trim() || [...reason].length > REASON_MAX}
+            <FormButtons busy={busy === "reassign"} disabled={busy !== null || !isUuid(newAssignee) || newAssignee.toLowerCase() === h.assignee_id.toLowerCase() || !reason.trim() || [...reason].length > REASON_MAX}
               submitLabel="담당자 변경" onCancel={() => openForm("none")} />
             </fieldset>
           </form>
@@ -273,9 +305,13 @@ function Steps({ handover: h }: { handover: Handover }) {
   );
 }
 
-function Guide({ handover: h, isAssignee, isSender }: { handover: Handover; isAssignee: boolean; isSender: boolean }) {
+function Guide({ handover: h, isAssignee, isSender, names }: { handover: Handover; isAssignee: boolean; isSender: boolean; names: HandoverNames }) {
+  const staffName = names.staff;
   let text: string;
-  if (h.status === "completed") text = `${staffName(h.completed_by)}님이 조치를 완료한 인계예요.`;
+  if (h.status === "completed") {
+    const who = staffName(h.completed_by);
+    text = who === "나" ? "내가 조치를 완료한 인계예요." : `${who}님이 조치를 완료한 인계예요.`;
+  }
   else if (h.status === "cancelled") text = "취소된 인계예요. 더 진행할 수 없어요.";
   else if (isAssignee && h.status === "sent") text = "아직 수신 확인 전이에요. 화면을 여는 것만으로는 확인되지 않으니, 내용을 읽은 뒤 수신 확인을 눌러 주세요.";
   else if (isAssignee && h.status === "acknowledged") text = "수신을 확인했어요. 실제로 조치를 시작할 때 '조치 시작'을 눌러 주세요.";

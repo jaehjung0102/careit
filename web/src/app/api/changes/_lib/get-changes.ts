@@ -1,12 +1,10 @@
+import { isStoredResidentId } from "../../../../lib/db/resident-id";
 import { CONTRACT_VERSION, HandoverError as ApiError, type HandoverActor } from "../../handovers/_lib/contract";
 import { authenticateRequest, errorResponse, type HandoverAuthentication } from "../../handovers/_lib/http";
 import { isUuid } from "../../handovers/_lib/validation";
 import { calculateChanges, historyWindows, type ChangesData, type ComparisonObservation, type HistoryWindow } from "../../../../lib/analytics/changes";
 
 type AccessScope = ChangesData["access_scope"];
-// Team resident IDs are text (1–100 characters), not necessarily UUIDs.
-const isStoredResidentId = (value: unknown): value is string =>
-  typeof value === "string" && value.length > 0 && value.length <= 100 && value.trim().length > 0;
 export interface ComparisonRepository {
   readonly dataSource: "database" | "mock";
   // Authenticate/authorize the record before returning it; hidden and missing
