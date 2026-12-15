@@ -152,7 +152,7 @@ export const CHANGE_CASES: ChangeCase[] = [
     response: success("resident-5", 6, [
       meal({ status: "insufficient_data", current_value: 50, baseline_mean: null, delta: null,
         evidence: [["2026-11-19", 100], ["2026-11-20", 100]],
-        summary: "이전 7일 같은 끼니의 유효 기록 2일. 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),
+        summary: "이전 7일 같은 끼니의 유효 기록 2일. 관찰 시각이 있는 승인 기록만 세며, 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),
       water({ status: "insufficient_data", current_value: 650, baseline_mean: null, delta: null,
         evidence: [["2026-11-19", 800], ["2026-11-20", 900]],
         summary: "이전 7일 같은 완료 구간의 유효 기록 2일. 최소 3일이 필요하여 평균·차이를 계산하지 않음." }),
@@ -163,7 +163,7 @@ export const CHANGE_CASES: ChangeCase[] = [
     response: success("resident-7", 7, [
       MEAL_CHANGED,
       water({ status: "not_aggregate", current_value: 150, baseline_mean: null, delta: null, evidence: [], noBasis: true,
-        summary: "단일 섭취량 150mL 기록. 일합계 또는 같은 cutoff 누적량이 아니므로 비교하지 않음." }),
+        summary: "단일 섭취량 150mL 기록. 하루 합계나 같은 시각까지의 누적량이 아니어서 비교하지 않음." }),
     ], FIVE_DAYS),
   },
   {

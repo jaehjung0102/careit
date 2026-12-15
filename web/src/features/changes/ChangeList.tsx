@@ -5,6 +5,7 @@ import { SectionTitle } from "@/components/ui";
 import { listLatestVisibleObservations, type LatestVisibleObservation } from "@/lib/db/latest-observations";
 import { loadTeamDirectory, type Resident, type TeamMembership } from "@/lib/db/residents";
 import { getAccessToken } from "@/features/connection/useApiResource";
+import GitHubSignInButton from "@/components/GitHubSignInButton";
 import { fetchChanges } from "./changeApi";
 import { ChangeCard } from "./ChangeCard";
 import { STATUS_DISPLAY, kstDateTime, type ChangesData } from "./changeContract";
@@ -30,20 +31,26 @@ export function ChangeList() {
   const [teamId, setTeamId] = useState("");
   const [observationId, setObservationId] = useState("");
   const [directoryError, setDirectoryError] = useState("");
+  // 로그인 전이면 팀 정보를 부르지 않고 로그인 안내를 보여 준다(오류로 보이지 않게).
+  const [needsLogin, setNeedsLogin] = useState(false);
   const [result, setResult] = useState<Result>({ kind: "loading" });
   const [reload, setReload] = useState(0);
   const refresh = useCallback(() => { setResult({ kind: "loading" }); setLoadedTeamId(""); setReload((value) => value + 1); }, []);
 
   useEffect(() => {
     let active = true;
-    loadTeamDirectory().then((value) => {
-      if (!active) return;
+    getAccessToken().then((token) => {
+      if (!active) return null;
+      setNeedsLogin(!token);
+      return token ? loadTeamDirectory() : null;
+    }).then((value) => {
+      if (!active || !value) return;
       setDirectory(value);
       setTeamId((previous) => previous && value.memberships.some((m) => m.team_id === previous)
         ? previous : value.memberships[0]?.team_id ?? "");
       setDirectoryError("");
     }).catch((error: unknown) => {
-      if (active) setDirectoryError(error instanceof Error ? error.message : "팀 정보를 불러오지 못했습니다.");
+      if (active) setDirectoryError(error instanceof Error ? error.message : "팀 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
     });
     return () => { active = false; };
   }, [reload]);
@@ -86,7 +93,12 @@ export function ChangeList() {
     <section className="panel">
       <div className="space-y-3 px-5 pb-4 pt-[22px] sm:px-6">
         <SectionTitle title="확인할 변화" subtitle="선택한 기록을 이전 7일의 승인된 기록과 비교합니다." />
-        {directoryError ? (
+        {needsLogin ? (
+          <div className="space-y-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+            <p>변화를 확인하려면 로그인해 주세요. 로그인하면 소속 팀의 기록을 이전 기록과 비교해 보여 줘요.</p>
+            <GitHubSignInButton />
+          </div>
+        ) : directoryError ? (
           <div className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800" role="alert">
             {directoryError} <button type="button" onClick={refresh} className="ml-2 font-bold underline">다시 시도</button>
           </div>

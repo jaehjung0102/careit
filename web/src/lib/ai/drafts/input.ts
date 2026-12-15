@@ -1,3 +1,5 @@
+import { isStoredResidentId } from "../../db/resident-id";
+
 // B2-local DTOs from docs/api.md sections 4–5. Not the current DB input type.
 export const FIELD_OPTIONS = {
   meal_period: ["아침", "점심", "저녁"],
@@ -150,7 +152,7 @@ export function parseDraftInput(value: unknown, now: Date): DraftInput {
     "fields", "water_measurement", "walking_observation", "source_text"]);
   if (o.schema_version !== 3) invalid("observation.schema_version", "입력 버전 3을 보내 주세요.");
   const resident = o.resident_id;
-  if (typeof resident !== "string" || !/^(resident-[123]|[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(resident)) {
+  if (!isStoredResidentId(resident)) {
     invalid("observation.resident_id", "어르신 ID를 확인해 주세요.");
   }
   const rawFields = object(o.fields, "observation.fields", Object.keys(FIELD_OPTIONS));

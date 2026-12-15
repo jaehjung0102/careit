@@ -13,8 +13,8 @@ const { input, draft_text } = previewTemplateDraft(generationInput("가상 기�
 const payload = { id, input, approved_text: draft_text, confirmed: true, confirmed_revision: 3 };
 const submit = (body: unknown) => POST(new Request(url, { method: "POST", body: JSON.stringify(body), headers }));
 const auth = () => Response.json({ id: actor, is_anonymous: false });
-const access = () => [Response.json([{ team_id: actor }], { headers: { "Content-Range": "0-0/1" } }),
-  Response.json([{ id: "resident-1" }], { headers: { "Content-Range": "0-0/1" } })];
+const access = (resident = "resident-1") => [Response.json([{ team_id: actor }], { headers: { "Content-Range": "0-0/1" } }),
+  Response.json([{ id: resident }], { headers: { "Content-Range": "0-0/1" } })];
 test.beforeEach(() => {
   process.env.NEXT_PUBLIC_SUPABASE_URL = "http://localhost:54321";
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "public-test";
@@ -43,4 +43,29 @@ test("approved text, raw source and revision round trip without inventing an app
   assert.equal(saved.data.observation.source_text, "가상 기록");
   const read = await GET(new Request(url + "?id=" + id, { headers }));
   assert.deepEqual(await read.json(),saved);
+});
+
+test("team text IDs are checked against membership before generation or storage", async t => {
+  const observation = { ...input.observation, resident_id: "demo-team-Test-201" };
+  const data = { ...input, observation };
+  const responses = [auth(), ...access(), auth(), ...access()];
+  const calls = t.mock.method(globalThis, "fetch", async () => responses.shift());
+  const generated = await generate(new Request(url, { method: "POST", headers, body: JSON.stringify(data) }));
+  assert.equal(generated.status, 404);
+  assert.equal((await submit({ ...payload, input: data })).status, 404);
+  assert.equal(calls.mock.callCount(), 6);
+});
+
+test("approved team text IDs round trip with exact case and UUID record IDs", async t => {
+  const resident = "demo-team-Test-201";
+  const data = { ...input, observation: { ...input.observation, resident_id: resident } };
+  const result = () => Response.json({ id, ...data, approved_text: draft_text, confirmed_by: actor,
+    version: 1, confirmed_at: "2026-11-22T15:00:00Z" });
+  const responses = [auth(), ...access(resident), result(), auth(), result(), ...access(resident)];
+  t.mock.method(globalThis, "fetch", async () => responses.shift());
+  const saved = await submit({ ...payload, input: data });
+  assert.equal(saved.status, 200);
+  const read = await GET(new Request(url + "?id=" + id, { headers }));
+  assert.equal(read.status, 200);
+  assert.equal((await read.json()).data.observation.resident_id, resident);
 });

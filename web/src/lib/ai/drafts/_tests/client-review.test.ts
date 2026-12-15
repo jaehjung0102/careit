@@ -74,7 +74,11 @@ test("validation retains only field locations; rate limits retain Retry-After", 
     error: { code: "VALIDATION_ERROR", fields: { "observation.fields.meal": "private diagnostics", "<html>": "unsafe" } },
     meta: { contract_version: "b2-01-draft-3" },
   }, { status: 422 }) }), (error: unknown) => {
-    assert.ok(error instanceof DraftClientError); assert.deepEqual(error.failure.fields, { "observation.fields.meal": "입력을 확인해 주세요." }); return true;
+    assert.ok(error instanceof DraftClientError);
+    assert.deepEqual(error.failure.fields, { "observation.fields.meal": "입력을 확인해 주세요." });
+    assert.equal(error.failure.message, "‘식사량’ 항목을 다시 선택해 주세요.");
+    assert.equal(error.message, error.failure.message);
+    return true;
   });
   await assert.rejects(requestDraft(generationInput(), "test-token", { fetch: async () => Response.json({
     error: { code: "RATE_LIMITED" }, meta: { contract_version: "b2-01-draft-3" },
@@ -82,6 +86,49 @@ test("validation retains only field locations; rate limits retain Retry-After", 
     assert.ok(error instanceof DraftClientError); assert.equal(error.failure.retry_after_seconds, 45); return true;
   });
 });
+
+test("unknown validation fields never expose diagnostics or untrusted labels", async () => {
+  await assert.rejects(requestDraft(generationInput(), "test-token", { fetch: async () => Response.json({
+    error: { code: "VALIDATION_ERROR", message: "private", fields: {
+      "observation.fields.constructor": "secret", "observation.fields.unknown": "<html>",
+    } },
+    meta: { contract_version: "b2-01-draft-3" },
+  }, { status: 422 }) }), (error: unknown) => {
+    assert.ok(error instanceof DraftClientError);
+    assert.equal(error.failure.message, "관찰 입력을 확인하고 다시 생성해 주세요.");
+    return true;
+  });
+});
+
+for (const [name, patch, expected] of [
+  ["future observation", { observed_at: "2026-11-22T18:06:00+09:00" }, /관찰 시각.*5분/],
+  ["invalid amount", { water_measurement: { basis: "event", ml: -1, observed_at: GENERATION_NOW.toISOString() } }, /수분 섭취량.*mL.*정수/],
+  ["unfinished period", { water_measurement: { basis: "daily_total", ml: 100, coverage_complete: false,
+    period_start_at: "2026-11-22T00:00:00+09:00", period_end_at: "2026-11-23T00:00:00+09:00" } }, /수분 측정 날짜.*한국 시간/],
+  ["long transcript", { source_text: "가".repeat(2001) }, /원문.*2,000자/],
+  ["missing resident", { resident_id: " " }, /어르신.*선택/],
+  ["conflicting source", { source_text: "식사 전량, 물 150mL 마심, 휘청거림 있음" }, /원문.*식사량.*수분 섭취량.*별도 보행 관찰/],
+] as const) {
+  test(`client explains ${name} from the draft API without changing input`, async () => {
+    const input = generationInput();
+    Object.assign(input.observation, patch);
+    const before = structuredClone(input);
+    const post = createPostDraft({
+      authenticate: async () => ({ id: "staff" }), authorizeResident: async () => {},
+      provider: { generate: async () => assert.fail("invalid input reached provider") }, now: () => GENERATION_NOW,
+    });
+    await assert.rejects(requestDraft(input, "test-token", {
+      fetch: async (url, init) => post(new Request(`http://localhost${url}`, init)),
+    }), (error: unknown) => {
+      assert.ok(error instanceof DraftClientError);
+      assert.equal(error.failure.code, "VALIDATION_ERROR");
+      assert.match(error.failure.message, expected);
+      assert.doesNotMatch(error.message, /150mL|식사 전량|observation\./);
+      return true;
+    });
+    assert.deepEqual(input, before);
+  });
+}
 
 test("HTML, wrong status/code and non-200 success do not become accepted drafts", async () => {
   for (const reply of [new Response("<html>gateway failure</html>", { status: 502 }),

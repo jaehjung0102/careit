@@ -1,11 +1,15 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
+import { RETURN_PATH_COOKIE, safeReturnPath } from "@/lib/auth/return-path";
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const code = searchParams.get("code");
-  const destination = new URL(code ? "/recordings" : "/auth/error", request.url);
+  // 로그인 버튼을 누른 화면으로 돌아간다. 같은 사이트 경로만 허용하고 없으면 기록 화면.
+  const returnPath = safeReturnPath(request.cookies.get(RETURN_PATH_COOKIE)?.value);
+  const destination = new URL(code ? returnPath : "/auth/error", request.url);
   const response = NextResponse.redirect(destination);
+  response.cookies.delete(RETURN_PATH_COOKIE);
 
   if (!code) return response;
 
