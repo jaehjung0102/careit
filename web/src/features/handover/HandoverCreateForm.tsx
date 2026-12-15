@@ -10,6 +10,7 @@ import { residents as mockResidents } from "@/lib/mock/dashboard";
 import { postHandover, useHandoverMode, useTeamDirectory } from "./handoverApi";
 import { HandoverConnection } from "./HandoverConnection";
 import { HandoverDemoBar } from "./HandoverDemoBar";
+import { demoReason, type DemoReason } from "./handoverQuery";
 import { categoryLabel, formatKst } from "./handoverData";
 import { MOCK_OBSERVATIONS, MOCK_STAFF } from "./handoverMock";
 import { submitCreateHandover, useHandoverStore, type HandoverFailure } from "./handoverStore";
@@ -33,12 +34,12 @@ export function HandoverCreateForm() {
     <div className="space-y-6">
       <HandoverConnection mode={mode} onRetry={retry} />
       {mode.kind === "live" && <LiveCreateForm userId={mode.userId} />}
-      {mode.kind === "demo" && <DemoCreateForm />}
+      {mode.kind === "demo" && <DemoCreateForm reason={demoReason(mode.reason)} />}
     </div>
   );
 }
 
-function DemoCreateForm() {
+function DemoCreateForm({ reason }: { reason: DemoReason }) {
   const { actorId } = useHandoverStore();
   const source: CreateSource = {
     demo: true,
@@ -50,7 +51,7 @@ function DemoCreateForm() {
   };
   return (
     <>
-      <HandoverDemoBar />
+      <HandoverDemoBar reason={reason} />
       <CreateForm source={source} />
     </>
   );

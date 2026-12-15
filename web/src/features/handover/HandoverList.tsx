@@ -12,6 +12,7 @@ import {
 } from "./handoverData";
 import { HandoverConnection, HandoverLoadError } from "./HandoverConnection";
 import { HandoverDemoBar } from "./HandoverDemoBar";
+import { demoReason, type DemoReason } from "./handoverQuery";
 import { nextCursorOf, type HandoverListFilter } from "./handoverQuery";
 import { useHandoverStore } from "./handoverStore";
 
@@ -28,7 +29,7 @@ export function HandoverBoard() {
     <div className="space-y-5">
       <HandoverConnection mode={mode} onRetry={retry} />
       {mode.kind === "live" && <LiveHandoverBoard userId={mode.userId} />}
-      {mode.kind === "demo" && <DemoHandoverBoard />}
+      {mode.kind === "demo" && <DemoHandoverBoard reason={demoReason(mode.reason)} />}
     </div>
   );
 }
@@ -196,7 +197,7 @@ function HandoverRows({ items }: { items: HandoverItem[] }) {
   );
 }
 
-function DemoHandoverBoard() {
+function DemoHandoverBoard({ reason }: { reason: DemoReason }) {
   const { handovers, actorId } = useHandoverStore();
   const items = handovers.map((h) => toHandoverItem(h));
   const [filter, setFilter] = useState<Filter>("all");
@@ -212,7 +213,7 @@ function DemoHandoverBoard() {
 
   return (
     <div className="space-y-5">
-      <HandoverDemoBar />
+      <HandoverDemoBar reason={reason} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-slate-600">

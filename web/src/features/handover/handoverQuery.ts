@@ -47,3 +47,10 @@ export function staffLabel(id: string | null, me: string | null, known: Record<s
   if (me && id.toLowerCase() === me.toLowerCase()) return "나";
   return known[id] ?? `직원 ${id.slice(0, 8)}`;
 }
+
+export type DemoReason = "unauthenticated" | "not_ready";
+
+// 예시 데이터를 보여주는 이유. 로그인했지만 서버 인계 저장이 준비 전이면 not_ready.
+export function demoReason(error: Pick<ApiFailure, "kind">): DemoReason {
+  return error.kind === "not_ready" ? "not_ready" : "unauthenticated";
+}
