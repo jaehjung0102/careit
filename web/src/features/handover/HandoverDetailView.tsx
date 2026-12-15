@@ -7,6 +7,7 @@ import { HandoverActionPanel, type PatchSubmitter } from "./HandoverActionPanel"
 import { fetchHandoverDetail, patchHandover, useHandoverMode, useLiveNames, type HandoverDetailData } from "./handoverApi";
 import { HandoverConnection, HandoverLoadError } from "./HandoverConnection";
 import { HandoverDemoBar } from "./HandoverDemoBar";
+import { demoReason, type DemoReason } from "./handoverQuery";
 import { HandoverDetail } from "./HandoverDetail";
 import { toHandoverItem } from "./handoverData";
 import { useHandoverStore } from "./handoverStore";
@@ -19,7 +20,7 @@ export function HandoverDetailView({ id }: { id: string }) {
     <div className="space-y-6">
       <HandoverConnection mode={mode} onRetry={retry} />
       {mode.kind === "live" && <LiveHandoverDetail id={id} userId={mode.userId} />}
-      {mode.kind === "demo" && <DemoHandoverDetail id={id} />}
+      {mode.kind === "demo" && <DemoHandoverDetail id={id} reason={demoReason(mode.reason)} />}
     </div>
   );
 }
@@ -81,7 +82,7 @@ function LiveHandoverDetail({ id, userId }: { id: string; userId: string }) {
   );
 }
 
-function DemoHandoverDetail({ id }: { id: string }) {
+function DemoHandoverDetail({ id, reason }: { id: string; reason: DemoReason }) {
   const { handovers, events, actorId } = useHandoverStore();
   const handover = handovers.find((h) => h.id === id);
 
@@ -97,7 +98,7 @@ function DemoHandoverDetail({ id }: { id: string }) {
   const ordered = [...(events[id] ?? [])].sort((a, b) => a.version_after - b.version_after);
   return (
     <div className="space-y-6">
-      <HandoverDemoBar />
+      <HandoverDemoBar reason={reason} />
       <HandoverDetail
         handover={handover}
         events={ordered}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { parseHandoverListQuery } from "../../../app/api/handovers/_lib/list-query";
-import { handoverDetailPath, handoverListPath, needsRefresh, nextCursorOf, shouldUseDemo, staffLabel } from "../handoverQuery";
+import { demoReason, handoverDetailPath, handoverListPath, needsRefresh, nextCursorOf, shouldUseDemo, staffLabel } from "../handoverQuery";
 
 const ME = "30000000-0000-4000-8000-000000000003";
 const OTHER = "30000000-0000-4000-8000-000000000001";
@@ -62,4 +62,9 @@ test("staff label shows me, a known name, or a short id", () => {
   assert.equal(staffLabel(ME.toUpperCase(), ME), "나");
   assert.equal(staffLabel(OTHER, ME, { [OTHER]: "오후 담당" }), "오후 담당");
   assert.equal(staffLabel(OTHER, ME), "직원 30000000");
+});
+
+test("demo bar tells logged-in users the server is not ready instead of asking them to log in", () => {
+  assert.equal(demoReason({ kind: "not_ready" }), "not_ready");
+  assert.equal(demoReason({ kind: "unauthenticated" }), "unauthenticated");
 });
