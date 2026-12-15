@@ -55,7 +55,7 @@ def main():
         for migration in sorted((ROOT / 'supabase/migrations').glob('*.sql')):
             run(psql, migration.read_text())
         run(psql, (ROOT / 'supabase/seed.sql').read_text())
-        for test in ['team_resident_foundation', 'team_observations', 'observation_revisions', 'comparison_fixtures', 'observation_exports', 'latest_visible_observations', 'demo_fixture']:
+        for test in ['team_resident_foundation', 'team_observations', 'observation_revisions', 'comparison_fixtures', 'observation_exports', 'latest_visible_observations', 'demo_fixture', 'handovers']:
             args = psql
             if test == 'comparison_fixtures':
                 args = psql + ['-v', 'fixture_json=' + fixture_path.read_text()]
